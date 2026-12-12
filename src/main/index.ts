@@ -9,6 +9,8 @@ import {
   MetaTFTError,
   parseMatchLink,
   rankFromProfile,
+  rankHistoryFromProfile,
+  refreshProfile,
   SUPPORTED_QUEUES
 } from './metatft'
 import * as store from './store'
@@ -96,11 +98,12 @@ async function importGames(emit: (e: CoachEventBody) => void): Promise<ImportRes
   const s = store.getSettings()
   if (!s.account) throw new Error('NO_ACCOUNT')
   emit({ type: 'status', message: 'IMPORT_PROFILE' })
+  await refreshProfile(s.account)
   const profile = await fetchProfile(s.account)
   const matches: any[] = (profile?.matches ?? []).filter((m: any) => SUPPORTED_QUEUES[m.queue_id])
   const set = matches[0]?.tft_set ?? profile?.matches?.[0]?.tft_set
   const rank = set ? rankFromProfile(profile, set) : null
-  if (rank) store.addRankSnapshot(rank)
+  if (set) store.addRankSnapshots([...rankHistoryFromProfile(profile, set), ...(rank ? [rank] : [])])
 
   const todo = matches.filter((m) => !store.hasGame(m.riot_match_id)).reverse()
   const result: ImportResult = { added: [], skipped: matches.length - todo.length, rank, errors: [] }
@@ -136,7 +139,9 @@ function registerIpc(): void {
 
   ipcMain.handle('account:check', async (_e, acc: RiotAccount): Promise<AccountCheck> => {
     try {
-      const profile = await fetchProfile(acc)
+      // d'abord la recherche (un compte inconnu répond 404 tout de suite), puis le rafraîchissement pour le rang
+      let profile = await fetchProfile(acc)
+      if (await refreshProfile(acc, 8000)) profile = await fetchProfile(acc).catch(() => profile)
       const set = profile?.matches?.[0]?.tft_set
       return {
         ok: true,

@@ -124,11 +124,15 @@ export const saveCoach = (c: CoachFile): void => writeJson(join(dir(), 'coach.js
 // ----------------------------------------------------------------------------- rang
 
 export const getRankHistory = (): RankSnapshot[] => readJson(join(dir(), 'ranks.json'), [])
-export function addRankSnapshot(r: RankSnapshot): void {
-  const h = getRankHistory()
-  const last = h[h.length - 1]
-  if (last && last.text === r.text && last.set === r.set) return
-  writeJson(join(dir(), 'ranks.json'), [...h, r])
+/** Fusionne des relevés de rang (les nôtres + ceux de MetaTFT), triés, sans répéter un rang inchangé. */
+export function addRankSnapshots(list: RankSnapshot[]): void {
+  const all = [...getRankHistory()]
+  for (const r of list) {
+    if (!all.some((x) => x.set === r.set && x.text === r.text && Math.abs(x.at - r.at) < 10 * 60 * 1000)) all.push(r)
+  }
+  all.sort((a, b) => a.at - b.at)
+  const out = all.filter((r, i) => i === 0 || r.text !== all[i - 1].text || r.set !== all[i - 1].set)
+  writeJson(join(dir(), 'ranks.json'), out)
 }
 
 // ----------------------------------------------------------------------------- cours

@@ -37,11 +37,11 @@ export class MetaTFTError extends Error {}
 
 // ----------------------------------------------------------------------------- réseau
 
-async function getJson<T = any>(url: string, timeoutMs = 30000): Promise<T> {
+async function getJson<T = any>(url: string, timeoutMs = 30000, method: 'GET' | 'POST' = 'GET'): Promise<T> {
   const ctrl = new AbortController()
   const timer = setTimeout(() => ctrl.abort(), timeoutMs)
   try {
-    const res = await fetch(url, { headers: HEADERS, signal: ctrl.signal })
+    const res = await fetch(url, { method, headers: HEADERS, signal: ctrl.signal })
     if (res.status === 404) throw new MetaTFTError(`404 ${url}`)
     if (!res.ok) throw new MetaTFTError(`MetaTFT ${res.status} ${url}`)
     return (await res.json()) as T
@@ -83,10 +83,58 @@ export async function fetchProfile(acc: RiotAccount): Promise<any> {
   return getJson(url)
 }
 
+/**
+ * Demande à MetaTFT de relire le profil chez Riot (le bouton « Rafraîchir » du site).
+ * Sans ça, le champ `ranked` (rang du set en cours) peut manquer ou dater.
+ * Au mieux : si ça échoue ou traîne, on lit le profil tel qu'il est.
+ */
+export async function refreshProfile(acc: RiotAccount, maxWaitMs = 15000): Promise<boolean> {
+  const base =
+    `https://api.metatft.com/public/profile/refresh_by_riotid/${acc.region}/` +
+    `${encodeURIComponent(acc.name)}/${encodeURIComponent(acc.tag)}`
+  const deadline = Date.now() + maxWaitMs
+  try {
+    let r: any = await getJson(`${base}?tier=1`, maxWaitMs, 'POST')
+    for (let wait = 1000; r?.status !== 'completed'; wait *= 2) {
+      if (r?.status === 'error' || Date.now() + wait > deadline) return false
+      await new Promise((ok) => setTimeout(ok, wait))
+      r = await getJson(base, Math.max(deadline - Date.now(), 1000))
+    }
+    return true
+  } catch {
+    return false
+  }
+}
+
+/** Les dates de MetaTFT sont en UTC, parfois sans le « Z ». */
+function parseUtc(s: unknown): number {
+  if (typeof s !== 'string' || !s) return NaN
+  return Date.parse(/(Z|[+-]\d\d:?\d\d)$/i.test(s) ? s : `${s}Z`)
+}
+
+/** Évolution du rang classé sur le set, d'après MetaTFT (une entrée par rafraîchissement). */
+export function rankHistoryFromProfile(profile: any, set: string): RankSnapshot[] {
+  return (profile?.ranked_rating_changes ?? [])
+    .filter((c: any) => c?.queue_id === 1100 && c.tft_set_name === set && c.rating_text)
+    .map((c: any) => ({ at: parseUtc(c.created_timestamp), set, text: c.rating_text, numeric: c.rating_numeric ?? null }))
+    .filter((c: RankSnapshot) => Number.isFinite(c.at))
+    .sort((a: RankSnapshot, b: RankSnapshot) => a.at - b.at)
+}
+
+/**
+ * Rang classé actuel sur le set en cours.
+ * `ranked` = le rang actuel ; `rating_history` ne garde que les sets terminés (dernier recours).
+ */
 export function rankFromProfile(profile: any, set: string): RankSnapshot | null {
-  const r = profile?.rating_history?.[set]?.['1100']
-  if (!r?.rating_text) return null
-  return { at: Date.now(), set, text: r.rating_text, numeric: r.rating_numeric ?? null }
+  const found: RankSnapshot[] = rankHistoryFromProfile(profile, set)
+  const cur = profile?.ranked
+  if (cur?.rating_text) {
+    found.push({ at: parseUtc(cur.timestamp) || Date.now(), set, text: cur.rating_text, numeric: cur.rating_numeric ?? null })
+  }
+  if (found.length) return found.reduce((a, b) => (b.at >= a.at ? b : a))
+  const old = profile?.rating_history?.[set]?.['1100']
+  if (!old?.rating_text) return null
+  return { at: parseUtc(old.timestamp) || Date.now(), set, text: old.rating_text, numeric: old.rating_numeric ?? null }
 }
 
 // ----------------------------------------------------------------------------- données du set
