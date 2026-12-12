@@ -39,7 +39,22 @@ jobs:
         shell: bash
         run: npm version "0.1.${{ github.run_number }}" --no-git-tag-version
 
-      - name: Build and publish
-        run: npm run release
+      - name: Build
+        run: npm run dist
+
+      # Une seule création de release, avec les 3 fichiers dont electron-updater a besoin.
+      # (La publication intégrée d'electron-builder crée la release deux fois en parallèle.)
+      - name: Publish release
+        shell: bash
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          v=$(node -p "require('./package.json').version")
+          gh release create "v$v" \
+            "dist/TFT-Coach-Setup-$v.exe" \
+            "dist/TFT-Coach-Setup-$v.exe.blockmap" \
+            dist/latest.yml \
+            --title "TFT Coach $v" \
+            --target "$GITHUB_SHA" \
+            --generate-notes \
+            --latest

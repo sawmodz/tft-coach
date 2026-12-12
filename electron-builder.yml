@@ -25,6 +25,8 @@ nsis:
   shortcutName: TFT Coach
   uninstallDisplayName: TFT Coach
   createDesktopShortcut: always
+# Lu par electron-updater (app-update.yml embarqué dans l’app).
+# La release elle-même est créée par .github/workflows/release.yml.
 publish:
   provider: github
   owner: sawmodz
