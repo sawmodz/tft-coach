@@ -1,0 +1,32 @@
+appId: com.sawmodz.tftcoach
+productName: TFT Coach
+directories:
+  buildResources: resources
+  output: dist
+files:
+  - out/**
+  - package.json
+  - "!**/*.map"
+asarUnpack:
+  - resources/**
+# Seules les langues de l'app : allège l'installateur
+electronLanguages:
+  - fr
+  - en-US
+win:
+  icon: resources/icon.png
+  target:
+    - target: nsis
+      arch: [x64]
+  artifactName: TFT-Coach-Setup-${version}.${ext}
+nsis:
+  oneClick: true
+  perMachine: false
+  shortcutName: TFT Coach
+  uninstallDisplayName: TFT Coach
+  createDesktopShortcut: always
+publish:
+  provider: github
+  owner: sawmodz
+  repo: tft-coach
+  releaseType: release
