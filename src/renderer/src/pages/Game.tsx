@@ -1,4 +1,6 @@
 import { ArrowLeft, ExternalLink, MessagesSquare, Play, RotateCcw, Sparkles, Trash2, Wifi } from 'lucide-react'
+import { useMemo } from 'react'
+import { compareWithWinner } from '@shared/compare'
 import { stageCode } from '@shared/metrics'
 import { estimateCost } from '@shared/models'
 import type { GameRecord } from '@shared/types'
@@ -6,6 +8,7 @@ import { Markdown } from '../components/Markdown'
 import { Accuracy } from '../components/Rating'
 import { ReplayGraph } from '../components/ReplayGraph'
 import { Shell } from '../components/Shell'
+import { WinnerCompare } from '../components/WinnerCompare'
 import { Button, Card, cx, JobError, JobStatus, Placement, ResultDot, SectionTitle, UnitIcon } from '../components/ui'
 import { useI18n } from '../i18n'
 import { moneyFor, relDate } from '../lib/format'
@@ -59,6 +62,7 @@ export function Game({ id }: { id: string }) {
   })
   const running = isRunning(job)
   const replay = (stage?: string) => ui.go({ page: 'replay', id, ...(stage ? { stage } : {}) })
+  const cmp = useMemo(() => (g ? compareWithWinner(g) : null), [g])
   const debrief = () => {
     runJob(`debrief:${id}`, () => window.api.coach.debrief(id))
     // avec les données round par round, l'analyse se suit en direct dans la revue coup par coup
@@ -119,10 +123,21 @@ export function Game({ id }: { id: string }) {
         </Card>
 
         {g.hasTimeline ? (
-          <section>
-            <SectionTitle>{t('game.kpis')}</SectionTitle>
-            <Kpis g={g} />
-          </section>
+          <>
+            <section>
+              <SectionTitle>{t('game.kpis')}</SectionTitle>
+              <Kpis g={g} />
+            </section>
+            {cmp && (
+              <section>
+                <SectionTitle>{cmp.ref.placement === 1 ? t('cmp.title1') : t('cmp.title2')}</SectionTitle>
+                <Card className="p-5 flex flex-col gap-4">
+                  <p className="text-sm text-ink-2 max-w-3xl">{t('cmp.sub')}</p>
+                  <WinnerCompare c={cmp} onRound={replay} />
+                </Card>
+              </section>
+            )}
+          </>
         ) : (
           <div className="flex items-start gap-3 rounded-xl bg-chart-dot/8 ring-1 ring-chart-dot/20 px-4 py-3 text-sm text-ink-2">
             <Wifi className="size-4.5 text-chart-dot shrink-0 mt-0.5" />

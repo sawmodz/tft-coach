@@ -22,6 +22,7 @@ import { useEffect, useRef, useState, type ReactNode } from 'react'
 import { CURRICULUM, lessonById } from '@shared/curriculum'
 import { estimateCost } from '@shared/models'
 import type { LessonState, QuizQuestion } from '@shared/types'
+import { LawsSection } from '../components/Laws'
 import { Markdown } from '../components/Markdown'
 import { Shell } from '../components/Shell'
 import { Button, Card, cx, JobError, JobStatus, Pill } from '../components/ui'
@@ -46,7 +47,11 @@ export function Lessons() {
   return (
     <Shell title={t('lessons.title')}>
       <div className="flex flex-col gap-6 animate-fade-in">
-        <p className="text-ink-2 max-w-2xl">{t('lessons.sub')}</p>
+        <LawsSection />
+        <div>
+          <h2 className="font-semibold">{t('lessons.programme')}</h2>
+          <p className="text-sm text-ink-2 mt-1 max-w-2xl">{t('lessons.sub')}</p>
+        </div>
         <div className="grid grid-cols-2 xl:grid-cols-3 gap-4">
           {CURRICULUM.map((m) => {
             const st: LessonState['status'] = lessons?.[m.id]?.status ?? 'todo'

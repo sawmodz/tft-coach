@@ -16,7 +16,9 @@ Il analyse tes parties MetaTFT, te fixe des objectifs clairs et te suit jusqu’
 ## Ce que fait l’app
 
 - **Un bilan de départ.** Le coach lit tes dernières parties, repère ce qui te coûte le plus de LP et te donne **3 axes de travail au maximum**, chacun mesurable (ex. « Niveau 6 au 3-2 »).
-- **Un débrief après chaque partie, coup par coup.** D’abord tes axes, vérifiés avec les vrais chiffres de la partie (✅ / ❌). Puis la partie est rejouée round par round, comme une analyse de partie d’échecs : ton plateau, ton banc, ta boutique et ta place dans le lobby, et une note du coach sur chaque round (brillant, meilleur coup, imprécision, erreur, gaffe…) avec le meilleur coup quand ce n’était pas le cas.
+- **Un débrief après chaque partie, coup par coup.** D’abord tes axes, vérifiés avec les vrais chiffres de la partie (✅ / ❌). Puis la partie est rejouée round par round, comme une analyse de partie d’échecs : ton plateau, ton banc, ta boutique et ta place dans le lobby, et une note du coach sur chaque round (brillant, meilleur coup, imprécision, erreur, gaffe…) avec le meilleur coup quand ce n’était pas le cas. Chaque note dit ce que ton choix t’a rapporté et ce qu’il t’a coûté, et un bouton « Pourquoi ? » explique la loi du jeu qui est derrière.
+- **Toi et le 1er.** Sur chaque partie, tes PV, ton niveau et ton or, round après round, à côté de ceux du joueur qui a gagné (ou du 2e si c’est toi). Tu vois où vos parties se séparent, et le débrief explique ce que le 1er a fait autrement.
+- **Les lois du jeu.** Cinq idées qui expliquent toutes les règles (tes PV, c’est ton temps ; l’or ne vaut que ce qu’il achète…), en tête de la page des cours.
 - **Des axes suivis sur chaque partie.** L’app mesure tes axes chiffrés sur toutes tes parties, même celles que tu ne débriefes pas. Un axe réussi 4 fois sur tes 5 dernières parties est validé automatiquement, et le coach en fixe un nouveau.
 - **Entre les parties.** L’app importe tes parties toute seule quelques minutes après chaque partie et te notifie du résultat de tes axes. Quand le client LoL est ouvert, un **mini coach** affiche tes axes et la checklist de ton cours en cours ; il se range pendant la partie. Fermer la fenêtre laisse TFT Coach dans la zone de notification.
 - **10 cours, dans l’ordre.** Économie, niveaux, PV, rolldowns, objets, compos, flex, placement, fin de partie, mental. Chaque cours s’appuie sur tes propres parties et se termine par un quiz.
@@ -120,7 +122,9 @@ Licence [MIT](LICENSE).
 **Features**
 
 - **Initial assessment:** the coach reads your recent games and gives you **up to 3 measurable focus points** (e.g. “Level 6 at 3-2”).
-- **A move-by-move debrief after every game:** your focus points first, checked against the game’s real numbers, then the game replayed round by round like a chess game review, with a coach rating on every round (brilliant, best, inaccuracy, mistake, blunder…) and the better move.
+- **A move-by-move debrief after every game:** your focus points first, checked against the game’s real numbers, then the game replayed round by round like a chess game review, with a coach rating on every round (brilliant, best, inaccuracy, mistake, blunder…) and the better move. Each note says what your choice got you and what it cost, and a “Why?” button explains the law of the game behind it.
+- **You vs the winner:** on every game, your HP, level and gold round by round next to the winner’s (or the 2nd’s if you won). You see where your games split, and the debrief explains what the winner did differently.
+- **The laws of the game:** five ideas behind every rule (HP is time, gold is only worth what it buys…), at the top of the lessons page.
 - **Focus points tracked on every game:** the app measures your focus points on all your games, even the ones you don’t debrief. Pass one in 4 of your last 5 games and it is validated automatically; the coach then sets the next one.
 - **Between games:** the app imports your games on its own a few minutes after each game and notifies you of your focus results. While the LoL client is open, a **mini coach** shows your focus points and your current lesson’s checklist; it hides during the game. Closing the window keeps TFT Coach in the notification area.
 - **10 lessons, in order,** built on your own games, each ending with a quiz.

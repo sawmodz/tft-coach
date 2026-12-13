@@ -1,3 +1,5 @@
+import type { LawId } from './laws'
+
 export type Lang = 'fr' | 'en'
 export type Effort = 'medium' | 'high' | 'xhigh'
 
@@ -132,6 +134,7 @@ export interface MoveNote {
   comment: string // pourquoi c'est bon ou pas
   better?: string // le meilleur coup, quand ce n'était pas le cas
   focusId?: string // l'axe de travail concerné
+  law?: LawId // la loi du jeu qui explique ce coup
 }
 
 export interface GameRecord extends GameSummary {

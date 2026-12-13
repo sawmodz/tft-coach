@@ -1,6 +1,8 @@
 import Anthropic from '@anthropic-ai/sdk'
+import { compareText, compareWithWinner } from '@shared/compare'
 import { CURRICULUM, lessonById } from '@shared/curriculum'
 import { autoValidate, countsFor, measureFocus, recordResult } from '@shared/focus'
+import { lawById } from '@shared/laws'
 import { formatTarget, METRIC_KEYS } from '@shared/metrics'
 import { costOf, modelFor, type ModelId, type TaskKind } from '@shared/models'
 import { actionsLine, lobbyRank, parseRating, roundActions } from '@shared/replay'
@@ -332,13 +334,15 @@ function parseMoves(input: Record<string, unknown> | null, game: GameRecord, coa
     if (!rating || !stages.has(stage) || out.some((x) => x.stage === stage)) continue
     const better = str(m.better, 400).trim()
     const focusId = str(m.focus_id, 40)
+    const law = lawById(str(m.law, 20))?.id
     out.push({
       stage,
       rating,
       title: str(m.title, 120),
       comment: str(m.comment, 600),
       ...(better ? { better } : {}),
-      ...(focusIds.has(focusId) ? { focusId } : {})
+      ...(focusIds.has(focusId) ? { focusId } : {}),
+      ...(law ? { law } : {})
     })
   }
   // dans l'ordre de la partie, quoi qu'ait renvoyé le modèle
@@ -370,6 +374,7 @@ export async function debrief(matchId: string, emit: Emit, signal?: AbortSignal)
           `${LANG_LINE[settings.lang]}\n\n${studentFile(coach, settings)}\n\n${recentGames(matchId, 8)}`,
           `## Focus point results computed by the app for this game\n${measured}`,
           game.report,
+          compareText(compareWithWinner(game), game.placement),
           roundsToAnnotate(game),
           'Debrief this game for me: the summary, then every round note and my student file update in submit_debrief.'
         ].join('\n\n')
@@ -517,8 +522,11 @@ export async function review(matchId: string, text: string | null, emit: Emit, s
                 LANG_LINE[settings.lang],
                 studentFile(coach, settings),
                 game.debrief ? `## Your debrief of this game\n${game.debrief}` : '',
-                game.report
-              ].join('\n\n')
+                game.report,
+                compareText(compareWithWinner(game), game.placement)
+              ]
+                .filter(Boolean)
+                .join('\n\n')
             },
             { type: 'text', text: "Let's start the review session of this game." }
           ]

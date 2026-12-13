@@ -4,6 +4,7 @@
  */
 import type { Api } from '../../../preload'
 import { roundActions } from '@shared/replay'
+import type { LawId } from '@shared/laws'
 import type {
   CoachEvent,
   CoachEventBody,
@@ -33,8 +34,11 @@ Top 4 propre, mais tu as laissé filer le top 1 au stage 4 : board trop faible p
 - [[ROUND 3-2]] 13 rolls au niveau 5 : tu casses ton économie trop tôt.
 - [[ROUND 4-1]] Niveau 6 et roll propre : c'est ce qui sauve ton top 4.
 
+## Toi et le 1er
+Le 1er avait **moins de PV que toi** à 4-1 (26 contre 44), mais a atteint le niveau 8 dès 4-2 et n'a presque plus perdu ensuite. Toi, tu as gardé 30 or pendant que tu perdais 11 PV par round. Tes PV, c'est ton temps : le 1er a dépensé ses PV pour s'enrichir, puis son or pour arrêter de perdre.
+
 ## À retenir
-Avant le 4-1, si tu n'es pas en danger (plus de 50 PV), **on ne roll pas** : on monte de niveau.`
+Avant le 4-1, si tu n'es pas en danger (plus de 50 PV), **on ne roll pas** : on monte de niveau. Ton or rapporte encore, et tu as le temps.`
 
 const ASSESS = `## Ton profil
 Joueur **Or** solide en early, qui aime les compos reroll. Tu tiens bien tes PV jusqu'au stage 3, mais tu perds beaucoup de LP au stage 4.
@@ -89,31 +93,34 @@ function mockMoves(g: GameRecord): MoveNote[] {
     const a = roundActions(g.rounds, i)
     const stage = Number(r.stage.split('-')[0])
     const lost = r.hpStart !== null && r.hpEnd !== null ? r.hpStart - r.hpEnd : 0
-    const note = (rating: MoveRating, title: string, comment: string, better?: string, focusId?: string): MoveNote => ({
+    const note = (rating: MoveRating, title: string, comment: string, better?: string, focusId?: string, law?: LawId): MoveNote => ({
       stage: r.stage,
       rating,
       title,
       comment,
       ...(better ? { better } : {}),
-      ...(focusId ? { focusId } : {})
+      ...(focusId ? { focusId } : {}),
+      ...(law ? { law } : {})
     })
     const three = a.starUps.find((u) => (u.stars ?? 1) >= 3)
-    if (three) return note('brilliant', `${three.name} ★3`, `Tu as tenu tes copies au bon moment : ${three.name} 3 étoiles retourne les combats.`)
+    if (three) return note('brilliant', `${three.name} ★3`, `Tu as tenu tes copies au bon moment : ${three.name} 3 étoiles retourne les combats.`, undefined, undefined, 'odds')
     if (stage === 1) return note('book', 'Ouverture standard', 'Tu prends les unités fortes de la boutique. Rien à redire.')
     if (a.rolls >= 10 && stage <= 3)
       return note(
         'mistake',
         `${a.rolls} rolls à ${r.gold ?? '?'} or`,
-        `Niveau ${r.level} au ${r.stage} avec ${r.hpStart} PV : tu casses tes intérêts sans être en danger.`,
+        `Ces rolls t’ont coûté environ ${Math.min(a.rolls * 2, r.gold ?? 0)} or et tes intérêts, alors qu’avec ${r.hpStart} PV au ${r.stage} tu n’étais pas en danger.`,
         'Garde 50 or et monte niveau 6 au round suivant.',
-        'f2'
+        'f2',
+        'late'
       )
     if (a.rolls >= 10)
       return r.outcome === 'victory'
-        ? note('great', `Roll-down au niveau ${r.level}`, `Bon timing : ${a.rolls} rolls pour stabiliser, et tu gagnes le combat.`)
-        : note('inaccuracy', `${a.rolls} rolls au niveau ${r.level}`, `Tu roll sans trouver tes upgrades et tu perds quand même ${lost} PV.`, 'Monte d’abord un niveau pour de meilleures chances sur tes unités.')
+        ? note('great', `Roll-down au niveau ${r.level}`, `Bon timing : ${a.rolls} rolls pour stabiliser, et tu gagnes le combat.`, undefined, undefined, 'late')
+        : note('inaccuracy', `${a.rolls} rolls au niveau ${r.level}`, `Tu dépenses ${a.rolls * 2} or sans trouver tes upgrades et tu perds quand même ${lost} PV.`, 'Monte d’abord un niveau pour de meilleures chances sur tes unités.', undefined, 'odds')
     if (a.level) return note('best', `Niveau ${a.level[1]} au ${r.stage}`, `Bon timing pour monter niveau ${a.level[1]}, tu gardes ${r.gold ?? '?'} or.`, undefined, 'f1')
-    if (lost >= 12) return note('miss', 'Board trop faible', `Tu perds ${lost} PV : tu avais de quoi renforcer ton board avec le banc.`, 'Pose tes meilleures unités du banc et utilise tes composants.')
+    if (lost >= 12)
+      return note('miss', 'Board trop faible', `Garder ton banc t’a coûté ${lost} PV : tu avais de quoi renforcer ton board tout de suite.`, 'Pose tes meilleures unités du banc et utilise tes composants.', undefined, 'relative')
     if (a.starUps.length) return note('good', `${a.starUps[0].name} ★${a.starUps[0].stars}`, 'Upgrade bienvenue pour stabiliser ton board.')
     if ((r.gold ?? 0) >= 50) return note('best', 'Économie à 50 or', 'Tu restes au plafond des intérêts : +5 or par round.')
     return note(r.type === 'PVE' ? 'book' : 'good', r.type === 'PVE' ? 'Round de monstres' : 'Round tranquille', 'Pas de décision importante ici.')

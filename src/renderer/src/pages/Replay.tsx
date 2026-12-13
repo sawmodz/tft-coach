@@ -24,6 +24,7 @@ import { isKeyRating, lobbyRank, roundActions, type RoundActions } from '@shared
 import type { CoachFile, GameRecord, MoveNote, RoundSnap } from '@shared/types'
 import { HexBoard, Highlighted } from '../components/Board'
 import { Markdown } from '../components/Markdown'
+import { LawHint } from '../components/Laws'
 import { Accuracy, RATING_COLOR, RatingBadge } from '../components/Rating'
 import { ReplayGraph } from '../components/ReplayGraph'
 import { Shell } from '../components/Shell'
@@ -473,6 +474,7 @@ function CoachPanel({
             </div>
           </div>
         )}
+        <LawHint key={`${round.stage}-${note.law ?? ''}`} id={note.law} />
         {focus && (
           <div className="flex items-center gap-1.5 text-xs text-gold">
             <Target className="size-3.5" />
