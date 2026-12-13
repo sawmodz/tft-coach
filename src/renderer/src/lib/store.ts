@@ -7,6 +7,7 @@ export type Route =
   | { page: 'games' }
   | { page: 'game'; id: string }
   | { page: 'review'; id: string }
+  | { page: 'replay'; id: string; stage?: string }
   | { page: 'lessons' }
   | { page: 'lesson'; id: string }
   | { page: 'progress' }

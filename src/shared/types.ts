@@ -105,6 +105,18 @@ export interface GameSummary {
   focusResults?: FocusResult[]
 }
 
+/** Note d'un round, façon analyse d'échecs : du coup brillant à la gaffe. */
+export type MoveRating = 'brilliant' | 'great' | 'best' | 'good' | 'book' | 'inaccuracy' | 'mistake' | 'miss' | 'blunder'
+
+export interface MoveNote {
+  stage: string
+  rating: MoveRating
+  title: string // le coup en quelques mots
+  comment: string // pourquoi c'est bon ou pas
+  better?: string // le meilleur coup, quand ce n'était pas le cas
+  focusId?: string // l'axe de travail concerné
+}
+
 export interface GameRecord extends GameSummary {
   report: string
   compactSummary: string
@@ -114,6 +126,8 @@ export interface GameRecord extends GameSummary {
   metrics: GameMetrics | null
   debrief?: string
   debriefAt?: number
+  /** notes round par round du dernier débrief (absentes pour les anciens débriefs) */
+  moves?: MoveNote[]
   cost?: number
 }
 

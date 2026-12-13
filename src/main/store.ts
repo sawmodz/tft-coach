@@ -96,7 +96,7 @@ export function listGames(): GameSummary[] {
     .filter((f) => f.endsWith('.json'))
     .map((f) => readJson<GameRecord | null>(join(d, f), null))
     .filter((g): g is GameRecord => !!g)
-    .map(({ report, compactSummary, rounds, finalBoard, lobby, metrics, debrief, ...summary }) => summary)
+    .map(({ report, compactSummary, rounds, finalBoard, lobby, metrics, debrief, moves, ...summary }) => summary)
     .sort((a, b) => b.date - a.date)
 }
 

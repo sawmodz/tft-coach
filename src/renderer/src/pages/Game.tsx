@@ -1,7 +1,9 @@
-import { ArrowLeft, ExternalLink, MessagesSquare, RotateCcw, Sparkles, Trash2, Wifi } from 'lucide-react'
+import { ArrowLeft, ExternalLink, MessagesSquare, Play, RotateCcw, Sparkles, Trash2, Wifi } from 'lucide-react'
 import { stageCode } from '@shared/metrics'
 import type { GameRecord } from '@shared/types'
 import { Markdown } from '../components/Markdown'
+import { Accuracy } from '../components/Rating'
+import { ReplayGraph } from '../components/ReplayGraph'
 import { Shell } from '../components/Shell'
 import { Button, Card, cx, JobError, JobStatus, Placement, ResultDot, SectionTitle, UnitIcon } from '../components/ui'
 import { useI18n } from '../i18n'
@@ -55,7 +57,12 @@ export function Game({ id }: { id: string }) {
     if (!j.error) ui.bump()
   })
   const running = isRunning(job)
-  const debrief = () => runJob(`debrief:${id}`, () => window.api.coach.debrief(id))
+  const replay = (stage?: string) => ui.go({ page: 'replay', id, ...(stage ? { stage } : {}) })
+  const debrief = () => {
+    runJob(`debrief:${id}`, () => window.api.coach.debrief(id))
+    // avec les données round par round, l'analyse se suit en direct dans la revue coup par coup
+    if (g?.hasTimeline) replay()
+  }
 
   if (g === undefined) return <Shell title="">{null}</Shell>
   if (g === null) return <Shell title="">{t('err.GAME_NOT_FOUND')}</Shell>
@@ -155,25 +162,48 @@ export function Game({ id }: { id: string }) {
               >
                 {t('game.debrief')}
               </SectionTitle>
+              {!running && g.moves?.length ? (
+                <Card className="p-5 mb-4 ring-gold/25 bg-gradient-to-br from-gold/[0.06] to-transparent">
+                  <Accuracy moves={g.moves} />
+                  <div className="mt-4">
+                    <ReplayGraph rounds={g.rounds} notes={new Map(g.moves.map((m) => [m.stage, m]))} placement={g.placement} height={72} />
+                  </div>
+                  <Button variant="primary" size="lg" className="w-full mt-4" icon={<Play className="size-4" />} onClick={() => replay()}>
+                    {t('game.replayBtn')}
+                  </Button>
+                </Card>
+              ) : null}
               <Card className="p-6">
                 {running && job ? (
                   <div className="flex flex-col gap-4">
-                    <JobStatus job={job} />
-                    {job.text && <Markdown text={job.text} streaming />}
+                    <div className="flex items-center justify-between gap-3">
+                      <JobStatus job={job} />
+                      {g.hasTimeline && (
+                        <Button variant="secondary" size="sm" icon={<Play className="size-3.5" />} onClick={() => replay()}>
+                          {t('game.replayLive')}
+                        </Button>
+                      )}
+                    </div>
+                    {job.text && <Markdown text={job.text} streaming={job.status === 'WRITING'} onRound={g.hasTimeline ? replay : undefined} />}
                   </div>
                 ) : g.debrief ? (
                   <>
-                    <Markdown text={g.debrief} />
+                    <Markdown text={g.debrief} onRound={g.hasTimeline ? replay : undefined} />
                     {g.cost ? <div className="text-xs text-ink-3 mt-5">{t('common.spent', { cost: money(g.cost) })}</div> : null}
                   </>
                 ) : (
                   <div className="flex flex-col items-start gap-4">
                     <p className="text-ink-2">{t('game.debriefText')}</p>
-                    <div className="flex items-center gap-3">
+                    <div className="flex items-center gap-3 flex-wrap">
                       <Button variant="primary" size="lg" icon={<Sparkles className="size-4" />} onClick={debrief}>
                         {t('game.debriefBtn')}
                       </Button>
-                      <span className="text-xs text-ink-3">{t('common.cost', { cost: money(g.hasTimeline ? 0.3 : 0.15) })}</span>
+                      <span className="text-xs text-ink-3">{t('common.cost', { cost: money(g.hasTimeline ? 0.4 : 0.15) })}</span>
+                      {g.hasTimeline && (
+                        <Button variant="ghost" size="sm" icon={<Play className="size-3.5" />} onClick={() => replay()} title={t('game.replayHint')}>
+                          {t('game.replayOpen')}
+                        </Button>
+                      )}
                     </div>
                   </div>
                 )}

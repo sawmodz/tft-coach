@@ -1,6 +1,7 @@
 import Anthropic from '@anthropic-ai/sdk'
 import { CURRICULUM, lessonById } from '@shared/curriculum'
 import { evaluateCheck, formatMetricValue, formatTarget, METRIC_KEYS, type MetricContext } from '@shared/metrics'
+import { actionsLine, lobbyRank, parseRating, roundActions } from '@shared/replay'
 import type {
   CoachEventBody,
   CoachFile,
@@ -10,11 +11,12 @@ import type {
   GameRecord,
   Lang,
   MetricKey,
+  MoveNote,
   QuizQuestion,
   Settings
 } from '@shared/types'
 import * as store from '../store'
-import { QUIZ_TOOL, SYSTEM, UPDATE_TOOL } from './prompts'
+import { DEBRIEF_TOOL, QUIZ_TOOL, SYSTEM, UPDATE_TOOL } from './prompts'
 
 export const MODEL = 'claude-opus-5-5'
 const PRICE = { input: 4, output: 20 } // $ par million de tokens (Claude Opus 5.5)
@@ -98,15 +100,33 @@ async function run(
     fallbacks: 'default'
   } as any)
 
+  // Pendant l'écriture des notes du débrief, on suit le dernier round noté pour afficher la progression.
+  let toolJson = ''
+  let lastStage = ''
   for await (const event of stream as AsyncIterable<any>) {
     if (event.type === 'content_block_start') {
       const kind = event.content_block?.type
       if (kind === 'thinking') emit({ type: 'status', message: 'THINKING' })
       else if (kind === 'text') emit({ type: 'status', message: 'WRITING' })
-      else if (kind === 'tool_use') emit({ type: 'status', message: 'SAVING' })
-      else if (kind === 'fallback') emit({ type: 'reset', message: 'FALLBACK' })
+      else if (kind === 'tool_use') {
+        toolJson = ''
+        emit({ type: 'status', message: 'SAVING' })
+      } else if (kind === 'fallback') emit({ type: 'reset', message: 'FALLBACK' })
     } else if (event.type === 'content_block_delta' && event.delta?.type === 'text_delta') {
       emit({ type: 'text', text: event.delta.text })
+    } else if (event.type === 'content_block_delta' && event.delta?.type === 'input_json_delta') {
+      const from = Math.max(0, toolJson.length - 40)
+      toolJson += event.delta.partial_json ?? ''
+      const tail = toolJson.slice(from)
+      const hits = [...tail.matchAll(/"stage"\s*:\s*"(\d+-\d+)"/g)]
+      const stage = hits.length ? hits[hits.length - 1][1] : ''
+      if (stage && stage !== lastStage && lastStage !== 'done') {
+        lastStage = stage
+        emit({ type: 'status', message: `ANNOTATING:${stage}` })
+      } else if (lastStage && lastStage !== 'done' && /"(profile_summary|playstyle|focus_review)"/.test(tail)) {
+        lastStage = 'done' // les notes sont écrites, place au dossier élève
+        emit({ type: 'status', message: 'SAVING' })
+      }
     }
   }
   const final: any = await stream.finalMessage()
@@ -285,6 +305,41 @@ function applyUpdate(input: Record<string, unknown> | null, game: GameRecord | n
 
 // ----------------------------------------------------------------------------- modes
 
+/** La liste des rounds à noter, avec ce que le joueur y a fait (calculé par l'app). */
+function roundsToAnnotate(game: GameRecord): string {
+  if (!game.rounds.length) return '## Rounds to annotate\n(none: no round-by-round data, send an empty "rounds" list)'
+  const lines = game.rounds.map((r, i) => {
+    const fight = r.type === 'PVP' ? `PVP${r.outcome ? `, ${r.outcome}` : ''}` : r.type || '?'
+    const rank = lobbyRank(r)
+    return `- ${r.stage} (${fight}; ${r.name}): ${actionsLine(roundActions(game.rounds, i))} · gold ${r.gold ?? '?'} · HP ${r.hpStart ?? '?'}→${r.hpEnd ?? '?'}${rank !== null ? ` · lobby HP rank ~${rank}` : ''}`
+  })
+  return `## Rounds to annotate (${game.rounds.length}; actions computed by the app from the snapshots, may miss sells and repositioning)\n${lines.join('\n')}`
+}
+
+function parseMoves(input: Record<string, unknown> | null, game: GameRecord, coach: CoachFile): MoveNote[] {
+  const stages = new Set(game.rounds.map((r) => r.stage))
+  const focusIds = new Set(coach.focus.map((f) => f.id))
+  const out: MoveNote[] = []
+  for (const m of Array.isArray(input?.rounds) ? (input!.rounds as any[]) : []) {
+    const rating = parseRating(m?.rating)
+    const stage = str(m?.stage, 10)
+    if (!rating || !stages.has(stage) || out.some((x) => x.stage === stage)) continue
+    const better = str(m.better, 400).trim()
+    const focusId = str(m.focus_id, 40)
+    out.push({
+      stage,
+      rating,
+      title: str(m.title, 120),
+      comment: str(m.comment, 600),
+      ...(better ? { better } : {}),
+      ...(focusIds.has(focusId) ? { focusId } : {})
+    })
+  }
+  // dans l'ordre de la partie, quoi qu'ait renvoyé le modèle
+  const order = new Map(game.rounds.map((r, i) => [r.stage, i]))
+  return out.sort((a, b) => order.get(a.stage)! - order.get(b.stage)!)
+}
+
 export async function debrief(matchId: string, emit: Emit): Promise<number> {
   const settings = store.getSettings()
   const game = store.getGame(matchId)
@@ -299,7 +354,7 @@ export async function debrief(matchId: string, emit: Emit): Promise<number> {
   const res = await runWithTool(emit, {
     system: SYSTEM.debrief,
     effort: settings.effort,
-    tools: [UPDATE_TOOL],
+    tools: [DEBRIEF_TOOL],
     messages: [
       {
         role: 'user',
@@ -307,13 +362,23 @@ export async function debrief(matchId: string, emit: Emit): Promise<number> {
           `${LANG_LINE[settings.lang]}\n\n${studentFile(coach, settings)}\n\n${recentGames(matchId, 8)}`,
           `## Focus point results computed by the app for this game\n${measured}`,
           game.report,
-          'Debrief this game for me, then update my student file.'
+          roundsToAnnotate(game),
+          'Debrief this game for me: the summary, then every round note and my student file update in submit_debrief.'
         ].join('\n\n')
       }
     ]
   })
+  const moves = parseMoves(res.toolInput, game, coach)
   applyUpdate(res.toolInput, game, results)
-  store.saveGame({ ...game, debrief: res.text, debriefAt: Date.now(), debriefed: true, focusResults: results, cost: res.cost })
+  store.saveGame({
+    ...game,
+    debrief: res.text,
+    debriefAt: Date.now(),
+    debriefed: true,
+    focusResults: results,
+    moves: moves.length ? moves : undefined,
+    cost: res.cost
+  })
   return res.cost
 }
 

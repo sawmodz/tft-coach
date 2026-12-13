@@ -9,6 +9,7 @@ import { Home } from './pages/Home'
 import { Lesson, Lessons } from './pages/Lessons'
 import { Onboarding } from './pages/Onboarding'
 import { Progress } from './pages/Progress'
+import { Replay } from './pages/Replay'
 import { Review } from './pages/Review'
 import { Settings } from './pages/Settings'
 
@@ -29,6 +30,8 @@ function Router() {
       return <Game key={route.id} id={route.id} />
     case 'review':
       return <Review key={route.id} id={route.id} />
+    case 'replay':
+      return <Replay key={`${route.id}:${route.stage ?? ''}`} id={route.id} stage={route.stage} />
     case 'lessons':
       return <Lessons />
     case 'lesson':

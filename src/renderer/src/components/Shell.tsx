@@ -10,7 +10,7 @@ import { cx } from './ui'
 
 const NAV: { page: Route['page']; icon: typeof Home; label: TKey; match: Route['page'][] }[] = [
   { page: 'home', icon: Home, label: 'nav.home', match: ['home'] },
-  { page: 'games', icon: Swords, label: 'nav.games', match: ['games', 'game', 'review'] },
+  { page: 'games', icon: Swords, label: 'nav.games', match: ['games', 'game', 'review', 'replay'] },
   { page: 'lessons', icon: GraduationCap, label: 'nav.lessons', match: ['lessons', 'lesson'] },
   { page: 'progress', icon: LineChart, label: 'nav.progress', match: ['progress'] }
 ]

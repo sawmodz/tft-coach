@@ -3,12 +3,15 @@
  * Si `dev-fixtures-public/fixtures/games.json` existe (non versionné), ses parties réelles sont utilisées.
  */
 import type { Api } from '../../../preload'
+import { roundActions } from '@shared/replay'
 import type {
   CoachEvent,
   CoachEventBody,
   CoachFile,
   GameRecord,
   LessonState,
+  MoveNote,
+  MoveRating,
   RankSnapshot,
   ReviewSession,
   Settings,
@@ -26,8 +29,9 @@ Top 4 propre, mais tu as laissé filer le top 1 au stage 4 : board trop faible p
 ❌ **Pas de roll avant le 4-1** : 9 rolls avant le 4-1 (objectif ≤ 5). Tu as roll au 3-5 à 22 or.
 ➖ **Composants inutilisés** : pas mesurable sur cette partie.
 
-## Moment clé
-**[[ROUND 3-5]]** → tu roll 9 fois à 22 or au niveau 6 → il fallait garder 30+ or et monter 7 au 4-1 → tes odds de 3 coûts sont bien meilleures au 7 et tu gardes tes intérêts.
+## Moments clés
+- [[ROUND 3-2]] 13 rolls au niveau 5 : tu casses ton économie trop tôt.
+- [[ROUND 4-1]] Niveau 6 et roll propre : c'est ce qui sauve ton top 4.
 
 ## À retenir
 Avant le 4-1, si tu n'es pas en danger (plus de 50 PV), **on ne roll pas** : on monte de niveau.`
@@ -78,6 +82,43 @@ On avance au **3-2**. Tu as 32 or, niveau 5, 64 PV. Le lobby est déjà niveau 6
 
 **Tu montes niveau 6, ou tu roll ?**`
 ]
+
+/** Notes de démonstration, fabriquées à partir des vraies données du round (aperçu seulement). */
+function mockMoves(g: GameRecord): MoveNote[] {
+  return g.rounds.map((r, i) => {
+    const a = roundActions(g.rounds, i)
+    const stage = Number(r.stage.split('-')[0])
+    const lost = r.hpStart !== null && r.hpEnd !== null ? r.hpStart - r.hpEnd : 0
+    const note = (rating: MoveRating, title: string, comment: string, better?: string, focusId?: string): MoveNote => ({
+      stage: r.stage,
+      rating,
+      title,
+      comment,
+      ...(better ? { better } : {}),
+      ...(focusId ? { focusId } : {})
+    })
+    const three = a.starUps.find((u) => (u.stars ?? 1) >= 3)
+    if (three) return note('brilliant', `${three.name} ★3`, `Tu as tenu tes copies au bon moment : ${three.name} 3 étoiles retourne les combats.`)
+    if (stage === 1) return note('book', 'Ouverture standard', 'Tu prends les unités fortes de la boutique. Rien à redire.')
+    if (a.rolls >= 10 && stage <= 3)
+      return note(
+        'mistake',
+        `${a.rolls} rolls à ${r.gold ?? '?'} or`,
+        `Niveau ${r.level} au ${r.stage} avec ${r.hpStart} PV : tu casses tes intérêts sans être en danger.`,
+        'Garde 50 or et monte niveau 6 au round suivant.',
+        'f2'
+      )
+    if (a.rolls >= 10)
+      return r.outcome === 'victory'
+        ? note('great', `Roll-down au niveau ${r.level}`, `Bon timing : ${a.rolls} rolls pour stabiliser, et tu gagnes le combat.`)
+        : note('inaccuracy', `${a.rolls} rolls au niveau ${r.level}`, `Tu roll sans trouver tes upgrades et tu perds quand même ${lost} PV.`, 'Monte d’abord un niveau pour de meilleures chances sur tes unités.')
+    if (a.level) return note('best', `Niveau ${a.level[1]} au ${r.stage}`, `Bon timing pour monter niveau ${a.level[1]}, tu gardes ${r.gold ?? '?'} or.`, undefined, 'f1')
+    if (lost >= 12) return note('miss', 'Board trop faible', `Tu perds ${lost} PV : tu avais de quoi renforcer ton board avec le banc.`, 'Pose tes meilleures unités du banc et utilise tes composants.')
+    if (a.starUps.length) return note('good', `${a.starUps[0].name} ★${a.starUps[0].stars}`, 'Upgrade bienvenue pour stabiliser ton board.')
+    if ((r.gold ?? 0) >= 50) return note('best', 'Économie à 50 or', 'Tu restes au plafond des intérêts : +5 or par round.')
+    return note(r.type === 'PVE' ? 'book' : 'good', r.type === 'PVE' ? 'Round de monstres' : 'Round tranquille', 'Pas de décision importante ici.')
+  })
+}
 
 export async function installMockApi() {
   let fixture: GameRecord[] = []
@@ -131,6 +172,7 @@ export async function installMockApi() {
       date: Date.now() - i * 5.3 * 3600e3,
       debriefed: i > 2,
       debrief: i > 2 ? DEBRIEF : undefined,
+      moves: i > 2 ? mockMoves(src) : undefined,
       focusResults:
         i > 2
           ? [
@@ -228,7 +270,10 @@ export async function installMockApi() {
     account: { check: async () => (await wait(500), { ok: true, rank: 'GOLD III 67 LP', games: 6 }) },
     games: {
       list: async () => games.map(summary).sort((a, b) => b.date - a.date),
-      get: async (id) => games.find((g) => g.matchId === id) ?? null,
+      get: async (id) => {
+        const g = games.find((x) => x.matchId === id)
+        return g ? { ...g } : null // une copie, comme l'IPC
+      },
       remove: async (id) => {
         games.splice(games.findIndex((g) => g.matchId === id), 1)
       },
@@ -254,8 +299,14 @@ export async function installMockApi() {
         job(async (emit) => {
           await stream(emit, DEBRIEF)
           const g = games.find((x) => x.matchId === id)
-          if (g) Object.assign(g, { debrief: DEBRIEF, debriefed: true, cost: 0.24 })
-          emit({ type: 'done', cost: 0.24 })
+          for (const r of g?.rounds ?? []) {
+            emit({ type: 'status', message: `ANNOTATING:${r.stage}` })
+            await wait(120)
+          }
+          emit({ type: 'status', message: 'SAVING' })
+          await wait(300)
+          if (g) Object.assign(g, { debrief: DEBRIEF, debriefed: true, moves: mockMoves(g), cost: 0.36 })
+          emit({ type: 'done', cost: 0.36 })
         }),
       assess: () =>
         job(async (emit) => {

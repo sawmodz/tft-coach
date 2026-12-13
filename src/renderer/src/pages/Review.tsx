@@ -1,6 +1,7 @@
 import { ArrowLeft, Check, Coins, Heart, MessagesSquare, RefreshCw, RotateCcw, Send, TrendingUp, Trophy } from 'lucide-react'
 import { useEffect, useMemo, useRef, useState } from 'react'
-import type { RoundSnap, UnitSnap } from '@shared/types'
+import type { RoundSnap } from '@shared/types'
+import { HexBoard } from '../components/Board'
 import { extractRounds, Markdown } from '../components/Markdown'
 import { Shell } from '../components/Shell'
 import { Button, cx, ItemIcon, JobError, JobStatus, Placement, UnitIcon } from '../components/ui'
@@ -10,55 +11,6 @@ import { clearJob, isRunning, runJob } from '../lib/jobs'
 import { ui } from '../lib/store'
 import { useData } from '../lib/useData'
 import { useJobDone } from '../lib/useJobDone'
-
-// ----------------------------------------------------------------------------- plateau hexagonal
-
-function HexBoard({ units, size = 42, flip }: { units: UnitSnap[]; size?: number; flip?: boolean }) {
-  const placed = units.filter((u) => u.loc && /^[A-D][1-7]$/.test(u.loc))
-  const loose = units.filter((u) => !placed.includes(u))
-  const rows = flip ? ['D', 'C', 'B', 'A'] : ['A', 'B', 'C', 'D']
-  const gap = 4
-  const cell = size + gap
-  if (!placed.length && !loose.length) return <div className="text-xs text-ink-3 py-2">—</div>
-  return (
-    <div>
-      {placed.length > 0 && (
-        <div className="flex flex-col" style={{ gap: 2 }}>
-          {rows.map((r, ri) => (
-            <div key={r} className="flex" style={{ gap, paddingLeft: ri % 2 === 1 ? cell / 2 : 0 }}>
-              {Array.from({ length: 7 }).map((_, c) => {
-                const u = placed.find((x) => x.loc === `${r}${c + 1}`)
-                return (
-                  <div key={c} style={{ width: size, height: size + (u?.items.length ? 14 : 0) }} className="relative">
-                    {u ? (
-                      <UnitIcon unit={u} size={size} />
-                    ) : (
-                      <div
-                        className="bg-white/[0.03]"
-                        style={{
-                          width: size,
-                          height: size,
-                          clipPath: 'polygon(50% 0, 100% 25%, 100% 75%, 50% 100%, 0 75%, 0 25%)'
-                        }}
-                      />
-                    )}
-                  </div>
-                )
-              })}
-            </div>
-          ))}
-        </div>
-      )}
-      {loose.length > 0 && (
-        <div className="flex flex-wrap gap-2 mt-2">
-          {loose.map((u, i) => (
-            <UnitIcon key={i} unit={u} size={size} />
-          ))}
-        </div>
-      )}
-    </div>
-  )
-}
 
 // ----------------------------------------------------------------------------- panneau du round
 

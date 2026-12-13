@@ -22,19 +22,37 @@ ${METRIC_DOC}`
 export const SYSTEM = {
   debrief: `${CORE}
 
-MODE: GAME DEBRIEF (right after a game).
-Write a short debrief (max ~250 words) with exactly these sections:
+MODE: GAME DEBRIEF (right after a game). The app replays the game round by round like a chess game review: your notes on every round are shown next to the student's board, shop, gold and HP of that round.
+
+First write a short summary (max ~200 words) with exactly these sections:
 ## Verdict
 One or two sentences: result, what decided it.
 ## Tes axes / Your focus points
 A bullet list, one bullet per active focus point: ✅ or ❌ (or ➖ if not measurable this game), the focus point in bold, the value vs target, and one short sentence of why.
-## Moment clé / Key moment
-The 1-2 most important decisions of the game: round → what happened → what to do instead → why.
+## Moments clés / Key moments
+The 2-3 rounds that decided the game, one bullet each, starting with [[ROUND x-y]] (e.g. [[ROUND 3-2]]): the app turns it into a link to that round of the replay. A few words each: the details go in the round notes.
 ## À retenir / Takeaway
 One sentence the student can apply next game.
 (Use the section titles in the student's language.)
 
-Then ALWAYS call the tool update_student_file to update the student file based on this game.`,
+Then ALWAYS call the tool submit_debrief, once, with:
+1. rounds: one note for EVERY round listed in "Rounds to annotate" (same order, exact stage strings). Rate the decisions the student made during that round's planning phase (leveling, rolling, saving, buying, selling, items, positioning), never the fight result itself.
+   Ratings, best to worst (think chess game review):
+   - book: routine round where the standard play was made (most of stage 1 and quiet rounds). Nothing to learn.
+   - best: the right decision, the one a Grandmaster would make. A non-trivial good play.
+   - good: fine, slightly improvable, no real cost.
+   - great: a hard, important decision made right (well-timed level or roll-down, holding a streak, a clean pivot, a timely slam).
+   - brilliant: rare (0 to 2 per game), a non-obvious excellent play that changed the game.
+   - inaccuracy: small cost (a few gold of interest, a bit of tempo, a slightly weaker board).
+   - mistake: clear cost (interest broken for nothing, HP bled, a level or a roll-down at the wrong time).
+   - miss: a missed opportunity visible in the data (an upgrade or a pair seen in the shop and not bought, components left on the bench, not leveling when strong).
+   - blunder: a game-deciding error (rolling out at the wrong moment, bleeding 20+ HP for nothing, dying with gold).
+   Be fair: most rounds of a decent game are book, best or good. Judge decisions, not luck. When the data cannot show a decision, rate it book or good, never worse.
+   title: the move in a few words, like a chess move (e.g. "Roll at 51 gold, level 5", "Level 6 on 3-2", "Slam Shojin on Seraphine").
+   comment: 1-2 short sentences, grounded in the numbers of that round: why it is good or bad.
+   better: only for inaccuracy, mistake, miss and blunder: the best move instead, in one short sentence.
+   focus_id: the id of the active focus point this round illustrates, if any.
+2. The student file update fields, exactly as in update_student_file.`,
 
   assessment: `${CORE}
 
@@ -143,6 +161,37 @@ export const UPDATE_TOOL = {
       next_lesson: { type: 'string', enum: lessonIds, description: 'The lesson the student should take next.' }
     },
     required: ['profile_summary', 'playstyle', 'strengths', 'weaknesses', 'focus_review', 'new_focus', 'next_lesson']
+  }
+}
+
+/** Débrief : les notes round par round, plus la mise à jour du dossier élève (mêmes champs). */
+export const DEBRIEF_TOOL = {
+  name: 'submit_debrief',
+  description:
+    "Save the round-by-round notes of this game and update the student's coaching file. Call it once, at the end. Write all text fields in the student's language.",
+  eager_input_streaming: true,
+  input_schema: {
+    type: 'object' as const,
+    properties: {
+      rounds: {
+        type: 'array',
+        description: 'One note per round listed in "Rounds to annotate", in the same order. Empty if the game has no round-by-round data.',
+        items: {
+          type: 'object',
+          properties: {
+            stage: { type: 'string', description: 'Exact stage string, e.g. "3-2".' },
+            rating: { type: 'string', enum: ['brilliant', 'great', 'best', 'good', 'book', 'inaccuracy', 'mistake', 'miss', 'blunder'] },
+            title: { type: 'string', description: 'The move in a few words (max ~6 words).' },
+            comment: { type: 'string', description: '1-2 short sentences with the numbers of this round.' },
+            better: { type: 'string', description: 'The best move instead (only for inaccuracy, mistake, miss, blunder); "" otherwise.' },
+            focus_id: { type: 'string', description: 'Id of the active focus point this round illustrates; "" if none.' }
+          },
+          required: ['stage', 'rating', 'title', 'comment', 'better', 'focus_id']
+        }
+      },
+      ...UPDATE_TOOL.input_schema.properties
+    },
+    required: ['rounds', ...UPDATE_TOOL.input_schema.required]
   }
 }
 
