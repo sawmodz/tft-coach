@@ -1,4 +1,4 @@
-# Sur chaque pull request : vérification des types et build.
+# Sur chaque pull request : vérification des types, tests et build.
 name: CI
 
 on:
@@ -15,4 +15,5 @@ jobs:
           cache: npm
       - run: npm ci
       - run: npm run typecheck
+      - run: npm test
       - run: npm run build

@@ -1,8 +1,8 @@
 import { useEffect } from 'react'
 import { useImportJob } from './components/blocks'
 import { Toasts } from './components/Shell'
-import { I18nProvider } from './i18n'
-import { ui, useUi } from './lib/store'
+import { I18nProvider, useI18n } from './i18n'
+import { ui, useUi, type Route } from './lib/store'
 import { Game } from './pages/Game'
 import { Games } from './pages/Games'
 import { Home } from './pages/Home'
@@ -15,12 +15,30 @@ import { Settings } from './pages/Settings'
 
 function Router() {
   const route = useUi((s) => s.route)
+  const { t } = useI18n()
   const { importAll } = useImportJob()
   useEffect(() => {
     const onFirst = () => importAll()
     window.addEventListener('tftcoach:first-import', onFirst)
     return () => window.removeEventListener('tftcoach:first-import', onFirst)
   }, [importAll])
+  // parties importées en arrière-plan, et clic sur une notification
+  useEffect(() => {
+    const offGames = window.api.onGamesChanged(({ result, toast }) => {
+      ui.bump()
+      if (!toast) return
+      if (result.added.length) ui.toast(t('home.imported', { n: result.added.length }), 'good')
+      for (const title of result.validated) ui.toast(t('home.validated', { t: title }), 'good')
+    })
+    const offNav = window.api.onNavigate((r) => {
+      ui.bump()
+      ui.go(r as Route)
+    })
+    return () => {
+      offGames()
+      offNav()
+    }
+  }, [t])
   switch (route.page) {
     case 'home':
       return <Home />

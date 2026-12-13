@@ -1,6 +1,7 @@
-import { ArrowRight, BookOpen, Coffee, Flag, Sparkles, Swords } from 'lucide-react'
+import { ArrowRight, BookOpen, Coffee, Flag, PictureInPicture2, Sparkles, Swords } from 'lucide-react'
 import { useMemo } from 'react'
 import { CURRICULUM, lessonById, parseRank, RANKS } from '@shared/curriculum'
+import { estimateCost } from '@shared/models'
 import { FocusCard, GameList, ImportButton, LinkInput } from '../components/blocks'
 import { Markdown } from '../components/Markdown'
 import { Shell } from '../components/Shell'
@@ -128,6 +129,12 @@ export function Home() {
         <div className="flex items-center gap-4 flex-wrap">
           <ImportButton size="lg" />
           <LinkInput />
+          <div className="flex-1" />
+          {coach.assessmentDone && (
+            <Button variant="ghost" icon={<PictureInPicture2 className="size-4" />} title={t('home.miniHint')} onClick={() => window.api.mini.open()}>
+              {t('home.miniBtn')}
+            </Button>
+          )}
         </div>
 
         {tilt && (
@@ -161,7 +168,7 @@ export function Home() {
                       <Button variant="primary" size="lg" icon={<Sparkles className="size-4" />} onClick={() => runJob('assess', () => window.api.coach.assess())}>
                         {t('home.assessBtn')}
                       </Button>
-                      <span className="text-xs text-ink-3">{t('common.cost', { cost: money(0.4) })}</span>
+                      <span className="text-xs text-ink-3">{t('common.cost', { cost: money(estimateCost(settings.model, 'assessment')) })}</span>
                     </div>
                   )
                 )}
@@ -175,11 +182,14 @@ export function Home() {
           <section>
             <SectionTitle>{t('home.focusTitle')}</SectionTitle>
             {active.length ? (
-              <div className="grid grid-cols-3 gap-4">
-                {active.map((f) => (
-                  <FocusCard key={f.id} focus={f} />
-                ))}
-              </div>
+              <>
+                <div className="grid grid-cols-3 gap-4">
+                  {active.map((f) => (
+                    <FocusCard key={f.id} focus={f} />
+                  ))}
+                </div>
+                {active.length < 3 && <div className="text-xs text-ink-3 mt-3">{t('home.focusSlot')}</div>}
+              </>
             ) : (
               <Card className="p-5 text-sm text-ink-2">{t('home.focusEmpty')}</Card>
             )}

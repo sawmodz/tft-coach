@@ -1,4 +1,4 @@
-import { AlertTriangle, Check, Loader2, Minus, X } from 'lucide-react'
+import { AlertTriangle, Ban, Check, Loader2, Minus, X } from 'lucide-react'
 import { useState, type ButtonHTMLAttributes, type ReactNode } from 'react'
 import { describeError, describeStatus, useI18n } from '../i18n'
 import { itemImg, ordinal, placementTone, unitImg } from '../lib/format'
@@ -227,7 +227,29 @@ export function ResultDot({ pass, size = 18, title }: { pass: boolean | null; si
 
 // ----------------------------------------------------------------------------- tâches du coach
 
-export function JobStatus({ job }: { job: JobState }) {
+/** Arrête une tâche en cours (le processus principal coupe l'appel à Claude ou l'import). */
+export function CancelJob({ job }: { job: JobState }) {
+  const { t } = useI18n()
+  const [asked, setAsked] = useState(false)
+  if (job.done || job.id.startsWith('local-')) return null
+  return (
+    <button
+      type="button"
+      disabled={asked}
+      title={t('job.cancelHint')}
+      onClick={() => {
+        setAsked(true)
+        window.api.jobs.cancel(job.id)
+      }}
+      className="no-drag inline-flex items-center gap-1 rounded-md px-1.5 py-0.5 text-xs text-ink-3 hover:text-ink hover:bg-white/5 cursor-pointer disabled:opacity-50 disabled:cursor-default"
+    >
+      <X className="size-3" />
+      {t('job.cancel')}
+    </button>
+  )
+}
+
+export function JobStatus({ job, cancel = true }: { job: JobState; cancel?: boolean }) {
   const { t } = useI18n()
   return (
     <div className="flex items-center gap-2.5 text-sm text-ink-2">
@@ -236,6 +258,7 @@ export function JobStatus({ job }: { job: JobState }) {
         <span className="relative inline-flex size-2.5 rounded-full bg-gold" />
       </span>
       {describeStatus(t, job.status)}
+      {cancel && <CancelJob job={job} />}
     </div>
   )
 }
@@ -243,6 +266,18 @@ export function JobStatus({ job }: { job: JobState }) {
 export function JobError({ job, onRetry }: { job: JobState; onRetry?: () => void }) {
   const { t } = useI18n()
   if (!job.error) return null
+  if (job.error.message === 'CANCELLED')
+    return (
+      <div className="flex items-center gap-3 rounded-xl bg-white/[0.03] ring-1 ring-line p-3.5 text-sm text-ink-2">
+        <Ban className="size-4 text-ink-3 shrink-0" />
+        <div className="flex-1">{describeError(t, job.error.message)}</div>
+        {onRetry && (
+          <Button size="sm" variant="ghost" onClick={onRetry}>
+            {t('common.retry')}
+          </Button>
+        )}
+      </div>
+    )
   return (
     <div className="flex items-start gap-3 rounded-xl bg-bad/8 ring-1 ring-bad/25 p-3.5 text-sm">
       <AlertTriangle className="size-4.5 text-bad shrink-0 mt-0.5" />

@@ -1,5 +1,6 @@
 import { ArrowLeft, ExternalLink, MessagesSquare, Play, RotateCcw, Sparkles, Trash2, Wifi } from 'lucide-react'
 import { stageCode } from '@shared/metrics'
+import { estimateCost } from '@shared/models'
 import type { GameRecord } from '@shared/types'
 import { Markdown } from '../components/Markdown'
 import { Accuracy } from '../components/Rating'
@@ -67,7 +68,8 @@ export function Game({ id }: { id: string }) {
   if (g === undefined) return <Shell title="">{null}</Shell>
   if (g === null) return <Shell title="">{t('err.GAME_NOT_FOUND')}</Shell>
 
-  const focus = g.debriefed && g.focusResults ? g.focusResults : preview ?? []
+  // résultats enregistrés pour cette partie (à l'import ou au débrief), sinon ceux des axes actuels
+  const focus = g.focusResults?.length ? g.focusResults : preview ?? []
   const metaUrl = settings.account
     ? `https://www.metatft.com/player/${settings.account.region}/${encodeURIComponent(`${settings.account.name}-${settings.account.tag}`)}?match=${g.matchId}`
     : null
@@ -198,7 +200,7 @@ export function Game({ id }: { id: string }) {
                       <Button variant="primary" size="lg" icon={<Sparkles className="size-4" />} onClick={debrief}>
                         {t('game.debriefBtn')}
                       </Button>
-                      <span className="text-xs text-ink-3">{t('common.cost', { cost: money(g.hasTimeline ? 0.4 : 0.15) })}</span>
+                      <span className="text-xs text-ink-3">{t('common.cost', { cost: money(estimateCost(settings.model, 'debrief', { lite: !g.hasTimeline })) })}</span>
                       {g.hasTimeline && (
                         <Button variant="ghost" size="sm" icon={<Play className="size-3.5" />} onClick={() => replay()} title={t('game.replayHint')}>
                           {t('game.replayOpen')}
@@ -227,7 +229,7 @@ export function Game({ id }: { id: string }) {
               <Button variant={g.debriefed ? 'primary' : 'secondary'} onClick={() => ui.go({ page: 'review', id })}>
                 {review?.display.length ? t('game.reviewContinue') : t('game.reviewBtn')}
               </Button>
-              <div className="text-xs text-ink-3">{t('common.cost', { cost: money(1) })}</div>
+              <div className="text-xs text-ink-3">{t('common.cost', { cost: money(estimateCost(settings.model, 'review')) })}</div>
             </Card>
 
             <Card className="p-5">

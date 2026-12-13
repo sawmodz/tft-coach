@@ -193,3 +193,20 @@ export function parseRank(text: string | null | undefined): { tier: string; divi
   if (!m) return null
   return { tier: m[1], division: m[2] ?? '', lp: m[3] ? Number(m[3]) : 0 }
 }
+
+/**
+ * Les points de la section « checklist » d'un cours généré (titre qui contient « checklist »),
+ * sans la mise en forme Markdown. Vide si le cours n'en a pas.
+ */
+export function lessonChecklist(content: string | null | undefined): string[] {
+  const lines = (content ?? '').split(/\r?\n/)
+  const start = lines.findIndex((l) => /^#{1,6}\s.*checklist/i.test(l))
+  if (start < 0) return []
+  const out: string[] = []
+  for (const l of lines.slice(start + 1)) {
+    if (/^#{1,6}\s/.test(l)) break
+    const m = l.match(/^\s*(?:[-*+]|\d+[.)])\s+(?:\[[ xX]\]\s+)?(.+)$/)
+    if (m) out.push(m[1].replace(/\*\*|__|`/g, '').replace(/\[\[ROUND ([^\]]+)\]\]/g, '$1').trim())
+  }
+  return out.filter(Boolean)
+}

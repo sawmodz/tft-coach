@@ -6,6 +6,7 @@ import type {
   FocusResult,
   GameRecord,
   GameSummary,
+  ImportResult,
   LessonState,
   RankSnapshot,
   ReviewSession,
@@ -15,6 +16,21 @@ import type {
 } from '../shared/types'
 
 const invoke = <T>(channel: string, ...args: unknown[]) => ipcRenderer.invoke(channel, ...args) as Promise<T>
+
+/** Abonnement à un événement du processus principal ; renvoie la fonction de désabonnement. */
+function on<T>(channel: string, cb: (payload: T) => void): () => void {
+  const fn = (_: unknown, payload: T) => cb(payload)
+  ipcRenderer.on(channel, fn)
+  return (): void => {
+    ipcRenderer.removeListener(channel, fn)
+  }
+}
+
+/** Ce que l'interface doit faire quand de nouvelles parties arrivent toutes seules. */
+export interface GamesChanged {
+  result: ImportResult
+  toast: boolean
+}
 
 const api = {
   settings: {
@@ -55,8 +71,17 @@ const api = {
   rank: {
     history: () => invoke<RankSnapshot[]>('rank:history')
   },
+  jobs: {
+    cancel: (jobId: string) => invoke<void>('job:cancel', jobId)
+  },
+  mini: {
+    open: () => invoke<void>('mini:open'),
+    close: () => invoke<void>('mini:close'),
+    /** ouvre la fenêtre principale, éventuellement sur une page */
+    openMain: (route?: unknown) => invoke<void>('mini:openMain', route)
+  },
   app: {
-    info: () => invoke<{ version: string; dataDir: string; model: string }>('app:info'),
+    info: () => invoke<{ version: string; dataDir: string }>('app:info'),
     openExternal: (url: string) => invoke<void>('app:openExternal', url),
     openDataDir: () => invoke<void>('app:openDataDir'),
     wipe: () => invoke<Settings>('app:wipe')
@@ -65,20 +90,15 @@ const api = {
     check: () => invoke<UpdateState>('update:check'),
     install: () => invoke<void>('update:install')
   },
-  onCoachEvent: (cb: (e: CoachEvent) => void) => {
-    const fn = (_: unknown, e: CoachEvent) => cb(e)
-    ipcRenderer.on('coach:event', fn)
-    return (): void => {
-      ipcRenderer.removeListener('coach:event', fn)
-    }
-  },
-  onUpdate: (cb: (s: UpdateState) => void) => {
-    const fn = (_: unknown, s: UpdateState) => cb(s)
-    ipcRenderer.on('update:state', fn)
-    return (): void => {
-      ipcRenderer.removeListener('update:state', fn)
-    }
-  }
+  onCoachEvent: (cb: (e: CoachEvent) => void) => on('coach:event', cb),
+  onUpdate: (cb: (s: UpdateState) => void) => on('update:state', cb),
+  /** nouvelles parties importées en arrière-plan */
+  onGamesChanged: (cb: (e: GamesChanged) => void) => on('games:changed', cb),
+  /** données modifiées (débrief, bilan…) : à recharger (mini coach) */
+  onDataChanged: (cb: () => void) => on('data:changed', cb),
+  onSettingsChanged: (cb: (s: Settings) => void) => on('settings:changed', cb),
+  /** demande d'ouvrir une page (clic sur une notification) */
+  onNavigate: (cb: (route: unknown) => void) => on('app:navigate', cb)
 }
 
 export type Api = typeof api

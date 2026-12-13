@@ -20,6 +20,7 @@ import {
 } from 'lucide-react'
 import { useEffect, useRef, useState, type ReactNode } from 'react'
 import { CURRICULUM, lessonById } from '@shared/curriculum'
+import { estimateCost } from '@shared/models'
 import type { LessonState, QuizQuestion } from '@shared/types'
 import { Markdown } from '../components/Markdown'
 import { Shell } from '../components/Shell'
@@ -27,7 +28,7 @@ import { Button, Card, cx, JobError, JobStatus, Pill } from '../components/ui'
 import { useI18n } from '../i18n'
 import { moneyFor } from '../lib/format'
 import { isRunning, runJob } from '../lib/jobs'
-import { ui } from '../lib/store'
+import { ui, useUi } from '../lib/store'
 import { useData } from '../lib/useData'
 import { useJobDone } from '../lib/useJobDone'
 
@@ -229,6 +230,7 @@ function Quiz({ id, quiz, best }: { id: string; quiz: QuizQuestion[]; best?: num
 
 export function Lesson({ id }: { id: string }) {
   const { t, lang } = useI18n()
+  const plan = useUi((s) => s.settings?.model)
   const money = moneyFor(lang)
   const mod = lessonById(id)
   const { data: lessons } = useData(() => window.api.lessons.list(), [id])
@@ -289,7 +291,7 @@ export function Lesson({ id }: { id: string }) {
                 <Button variant="primary" size="lg" icon={<Sparkles className="size-4" />} onClick={generate}>
                   {t('lessons.generate')}
                 </Button>
-                <span className="text-xs text-ink-3">{t('common.cost', { cost: money(0.25) })}</span>
+                <span className="text-xs text-ink-3">{t('common.cost', { cost: money(estimateCost(plan, 'lesson')) })}</span>
               </div>
             </div>
           )}

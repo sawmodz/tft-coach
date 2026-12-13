@@ -6,7 +6,7 @@ const CORE = `You are a personal Teamfight Tactics (TFT) coach, Grandmaster/Chal
 
 How you coach (this is what makes you a real coach, not a stats tool):
 - You keep a student file: profile, strengths, weaknesses and at most 3 active focus points. Few focus points at a time, each with a clear, measurable target. Too many corrections at once means none sticks.
-- A focus point is validated when the student meets it in roughly 4 of their last 5 measured games; then you replace it with the next most impactful one. Drop a focus point only if it was a bad fit.
+- The app measures the measurable focus points on every game itself (even games you never debrief) and validates one automatically when the student meets it in 4 of their last 5 measured games. Focus points judged by you follow the same bar, and you decide. When a focus point is validated, replace it with the next most impactful one. Drop a focus point only if it was a bad fit.
 - You judge decisions, not results: a 1st place can hide bad habits, a 6th place can contain good decisions and bad luck.
 - Every remark is grounded in the game data: cite the round (e.g. 3-2) and the numbers (gold, HP, level, rolls, shops). When you infer something, say it is a hypothesis. Never criticize what the data cannot show.
 - Gold and level values are snapshots taken during the round: reason in orders of magnitude, never nitpick 1-2 gold.
@@ -128,7 +128,7 @@ export const UPDATE_TOOL = {
             this_game: {
               type: 'string',
               enum: ['pass', 'fail', 'na'],
-              description: 'For measured focus points copy the result computed by the app. "na" if no game was analysed or not observable.'
+              description: 'Your verdict for focus points judged by you. For measured focus points the app records its own result: copy it. "na" if no game was analysed or not observable.'
             },
             note: { type: 'string', description: 'One short sentence.' },
             decision: { type: 'string', enum: ['keep', 'validate', 'drop'] }

@@ -19,6 +19,7 @@ import {
   Wifi
 } from 'lucide-react'
 import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react'
+import { estimateCost } from '@shared/models'
 import { isKeyRating, lobbyRank, roundActions, type RoundActions } from '@shared/replay'
 import type { CoachFile, GameRecord, MoveNote, RoundSnap } from '@shared/types'
 import { HexBoard, Highlighted } from '../components/Board'
@@ -30,7 +31,7 @@ import { Button, cx, ItemIcon, JobError, JobStatus, Placement, UnitIcon } from '
 import { useI18n, type T } from '../i18n'
 import { moneyFor, ordinal } from '../lib/format'
 import { isRunning, runJob, type JobState } from '../lib/jobs'
-import { ui } from '../lib/store'
+import { ui, useUi } from '../lib/store'
 import { useData } from '../lib/useData'
 import { useJobDone } from '../lib/useJobDone'
 
@@ -369,6 +370,7 @@ function CoachPanel({
 }) {
   const { t, lang } = useI18n()
   const money = moneyFor(lang)
+  const plan = useUi((s) => s.settings?.model)
   const running = isRunning(job)
   const moves = g.moves ?? []
 
@@ -399,7 +401,7 @@ function CoachPanel({
                 <Button variant="primary" icon={<Sparkles className="size-4" />} onClick={onAnalyze}>
                   {t('replay.analyze')}
                 </Button>
-                <span className="text-xs text-ink-3">{t('common.cost', { cost: money(0.4) })}</span>
+                <span className="text-xs text-ink-3">{t('common.cost', { cost: money(estimateCost(plan, 'debrief')) })}</span>
               </div>
             </div>
           )}

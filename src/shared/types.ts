@@ -7,12 +7,29 @@ export interface RiotAccount {
   region: string // euw1, na1, kr...
 }
 
+/** Quels modèles Claude utiliser : Opus partout, Sonnet au quotidien et Opus pour les bilans, ou Sonnet partout. */
+export type ModelPlan = 'opus' | 'mixed' | 'sonnet'
+
 export interface Settings {
   lang: Lang
   account: RiotAccount | null
   goal: string // rang visé, ex. MASTER
   effort: Effort
+  model: ModelPlan
   onboarded: boolean
+  /** importer tout seul les nouvelles parties (au lancement et après chaque partie) */
+  autoImport: boolean
+  /** afficher le mini coach quand le client LoL est ouvert, entre les parties */
+  miniCoach: boolean
+  /** rester dans la zone de notification quand on ferme la fenêtre */
+  background: boolean
+  /** lancer l'app (réduite) au démarrage de Windows */
+  openAtLogin: boolean
+  /** recevoir les versions bêta */
+  beta: boolean
+  /** position du mini coach, retenue d'une fois sur l'autre */
+  miniBounds?: { x: number; y: number }
+  trayHintShown?: boolean
   hasApiKey: boolean // calculé : la clé ne quitte jamais le processus principal
 }
 
@@ -151,6 +168,8 @@ export interface FocusCheck {
 
 export interface FocusHistoryEntry {
   matchId: string
+  /** date de la partie (l'historique est trié dessus) */
+  at?: number
   pass: boolean | null
   value: string | null
   note?: string
@@ -231,6 +250,8 @@ export interface ImportResult {
   skipped: number
   rank: RankSnapshot | null
   errors: string[]
+  /** titres des axes que ces parties viennent de valider */
+  validated: string[]
 }
 
 export interface AccountCheck {

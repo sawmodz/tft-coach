@@ -23,6 +23,7 @@ export function useImportJob() {
       const r = job.result as ImportResult | undefined
       const n = r?.added.length ?? 0
       ui.toast(n ? t('home.imported', { n }) : t('home.nothingNew'), n ? 'good' : 'info')
+      for (const title of r?.validated ?? []) ui.toast(t('home.validated', { t: title }), 'good')
       if (r?.errors.length) console.warn('Import errors', r.errors)
     }
     ui.bump()
@@ -98,7 +99,11 @@ export function FocusCard({ focus, compact }: { focus: FocusPoint; compact?: boo
         {Array.from({ length: 5 }).map((_, i) => {
           const h = recent[i]
           return h ? (
-            <ResultDot key={i} pass={h.pass} title={h.value ? `${h.value}${h.note ? ` — ${h.note}` : ''}` : h.note} />
+            <ResultDot
+              key={i}
+              pass={h.pass}
+              title={h.pass === null && !h.note ? t('focus.notMeasured') : h.value ? `${h.value}${h.note ? ` — ${h.note}` : ''}` : h.note}
+            />
           ) : (
             <span key={i} className="size-[18px] rounded-full border border-dashed border-line-2" />
           )
@@ -158,13 +163,20 @@ export function GameRow({ g }: { g: GameSummary }) {
           <UnitIcon key={i} unit={u} size={34} showItems={false} />
         ))}
       </div>
-      <div className="w-[118px] flex justify-end gap-1">
-        {g.debriefed ? (
-          g.focusResults?.length ? (
-            g.focusResults.map((r) => <ResultDot key={r.focusId} pass={r.pass} size={16} title={`${r.title} : ${r.value ?? '–'}`} />)
-          ) : (
-            <Pill tone="good">{t('games.debriefed')}</Pill>
-          )
+      <div className="w-[118px] flex justify-end items-center gap-1">
+        {g.focusResults?.length ? (
+          <>
+            {g.focusResults.map((r) => (
+              <ResultDot key={r.focusId} pass={r.pass} size={16} title={`${r.title} : ${r.value ?? '–'}`} />
+            ))}
+            {!g.debriefed && (
+              <span title={t('games.todoHint')} className="ml-1 text-gold">
+                <Radio className="size-3.5" />
+              </span>
+            )}
+          </>
+        ) : g.debriefed ? (
+          <Pill tone="good">{t('games.debriefed')}</Pill>
         ) : (
           <Pill tone="gold">
             <Radio className="size-3" />

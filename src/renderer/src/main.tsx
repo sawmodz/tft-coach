@@ -1,6 +1,7 @@
 import { StrictMode } from 'react'
 import { createRoot } from 'react-dom/client'
 import { App } from './App'
+import { MiniApp } from './pages/Mini'
 import './styles.css'
 
 async function boot() {
@@ -11,7 +12,7 @@ async function boot() {
   }
   createRoot(document.getElementById('root')!).render(
     <StrictMode>
-      <App />
+      {location.hash === '#mini' ? <MiniApp /> : <App />}
     </StrictMode>
   )
 }

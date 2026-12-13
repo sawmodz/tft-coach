@@ -1,5 +1,7 @@
 # À chaque push sur main : vérifie le code, construit l'installateur Windows
-# et publie une release GitHub. Les apps déjà installées se mettent à jour toutes seules.
+# et publie une pré-release GitHub (la bêta). Seules les apps qui ont coché « Versions bêta »
+# la reçoivent ; tout le monde l'a quand on la promeut avec le workflow « Promote ».
+# (electron-updater lit /releases/latest, qui ignore les pré-releases.)
 name: Release
 
 on:
@@ -34,6 +36,8 @@ jobs:
 
       - run: npm run typecheck
 
+      - run: npm test
+
       # Version = 0.1.<numéro du run> : chaque release a un numéro plus grand que la précédente.
       - name: Set version
         shell: bash
@@ -54,7 +58,7 @@ jobs:
             "dist/TFT-Coach-Setup-$v.exe" \
             "dist/TFT-Coach-Setup-$v.exe.blockmap" \
             dist/latest.yml \
-            --title "TFT Coach $v" \
+            --title "TFT Coach $v (bêta)" \
             --target "$GITHUB_SHA" \
             --generate-notes \
-            --latest
+            --prerelease

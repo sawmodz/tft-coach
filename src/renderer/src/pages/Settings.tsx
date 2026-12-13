@@ -1,9 +1,11 @@
 import { Check, CodeXml, FolderOpen, KeyRound, RefreshCw, Trash2 } from 'lucide-react'
 import { useEffect, useState, type ReactNode } from 'react'
-import type { Effort, Lang, UpdateState } from '@shared/types'
+import { estimateCost, MODEL_PLANS } from '@shared/models'
+import type { Effort, Lang, ModelPlan, UpdateState } from '@shared/types'
 import { Shell } from '../components/Shell'
 import { Button, Card, cx, Pill } from '../components/ui'
-import { useI18n } from '../i18n'
+import { useI18n, type TKey } from '../i18n'
+import { moneyFor } from '../lib/format'
 import { ui, useUi } from '../lib/store'
 import { useData } from '../lib/useData'
 import { AccountForm, GoalPicker, KeyForm, REGIONS } from './Onboarding'
@@ -20,6 +22,26 @@ function Row({ title, children, sub }: { title: string; sub?: ReactNode; childre
   )
 }
 
+function Toggle({ on, onChange, title, sub }: { on: boolean; onChange: (v: boolean) => void; title: string; sub?: string }) {
+  return (
+    <button
+      type="button"
+      role="switch"
+      aria-checked={on}
+      onClick={() => onChange(!on)}
+      className="w-full flex items-start gap-4 text-left py-2 cursor-pointer"
+    >
+      <span className={cx('mt-0.5 relative inline-flex h-5 w-9 shrink-0 rounded-full transition', on ? 'bg-gold' : 'bg-panel-3 ring-1 ring-line')}>
+        <span className={cx('absolute top-0.5 size-4 rounded-full bg-white shadow transition-all', on ? 'left-[18px]' : 'left-0.5')} />
+      </span>
+      <span className="min-w-0">
+        <span className="block text-sm font-medium">{title}</span>
+        {sub && <span className="block text-xs text-ink-3 mt-0.5 leading-relaxed">{sub}</span>}
+      </span>
+    </button>
+  )
+}
+
 export function Settings() {
   const { t, lang } = useI18n()
   const settings = useUi((s) => s.settings)!
@@ -33,6 +55,13 @@ export function Settings() {
     ui.setSettings(await window.api.settings.set(patch))
     ui.toast(t('set.saved'), 'good')
   }
+
+  const money = moneyFor(lang)
+  const plans: { id: ModelPlan; label: TKey; sub: TKey }[] = MODEL_PLANS.map((id) => ({
+    id,
+    label: `set.model.${id}` as TKey,
+    sub: `set.model.${id}Sub` as TKey
+  }))
 
   const efforts: { id: Effort; label: string; sub: string }[] = [
     { id: 'medium', label: t('set.effort.medium'), sub: t('set.effort.mediumSub') },
@@ -166,6 +195,37 @@ export function Settings() {
           </div>
         </Row>
 
+        <Row title={t('set.model')} sub={t('set.modelSub')}>
+          <div className="grid grid-cols-3 gap-2 max-w-lg">
+            {plans.map((p) => (
+              <button
+                key={p.id}
+                onClick={() => save({ model: p.id })}
+                className={cx(
+                  'rounded-xl ring-1 px-4 py-3 text-left cursor-pointer transition',
+                  settings.model === p.id ? 'bg-gold/10 ring-gold/50' : 'bg-panel-2 ring-line hover:ring-line-2'
+                )}
+              >
+                <div className="text-sm font-semibold flex items-center gap-1.5">
+                  {settings.model === p.id && <Check className="size-3.5 text-gold" />}
+                  {t(p.label)}
+                </div>
+                <div className="text-xs text-ink-3 mt-0.5">{t(p.sub)}</div>
+                <div className="text-xs text-ink-2 mt-1.5 num">{t('set.model.perDebrief', { cost: money(estimateCost(p.id, 'debrief')) })}</div>
+              </button>
+            ))}
+          </div>
+        </Row>
+
+        <Row title={t('set.companion')} sub={t('set.companionSub')}>
+          <div className="max-w-lg flex flex-col gap-1">
+            <Toggle on={settings.autoImport} onChange={(v) => save({ autoImport: v })} title={t('set.autoImport')} sub={t('set.autoImportSub')} />
+            <Toggle on={settings.miniCoach} onChange={(v) => save({ miniCoach: v })} title={t('set.miniCoach')} sub={t('set.miniCoachSub')} />
+            <Toggle on={settings.background} onChange={(v) => save({ background: v })} title={t('set.background')} sub={t('set.backgroundSub')} />
+            <Toggle on={settings.openAtLogin} onChange={(v) => save({ openAtLogin: v })} title={t('set.openAtLogin')} sub={t('set.openAtLoginSub')} />
+          </div>
+        </Row>
+
         <Row title={t('set.data')} sub={t('set.dataText')}>
           <div className="flex gap-2">
             <Button size="sm" variant="secondary" icon={<FolderOpen className="size-3.5" />} onClick={() => window.api.app.openDataDir()}>
@@ -203,6 +263,9 @@ export function Settings() {
               </Button>
             </div>
             {updText(upd) && <div className="text-xs text-ink-2">{updText(upd)}</div>}
+            <div className="max-w-lg">
+              <Toggle on={settings.beta} onChange={(v) => save({ beta: v })} title={t('set.beta')} sub={t('set.betaSub')} />
+            </div>
             <p className="text-xs text-ink-3 leading-relaxed max-w-xl">{t('set.credits')}</p>
             <p className="text-xs text-ink-3 leading-relaxed max-w-xl">{t('set.disclaimer')}</p>
           </div>

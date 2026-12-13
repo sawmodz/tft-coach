@@ -1,6 +1,8 @@
 import Anthropic from '@anthropic-ai/sdk'
 import { CURRICULUM, lessonById } from '@shared/curriculum'
-import { evaluateCheck, formatMetricValue, formatTarget, METRIC_KEYS, type MetricContext } from '@shared/metrics'
+import { autoValidate, countsFor, measureFocus, recordResult } from '@shared/focus'
+import { formatTarget, METRIC_KEYS } from '@shared/metrics'
+import { costOf, modelFor, type ModelId, type TaskKind } from '@shared/models'
 import { actionsLine, lobbyRank, parseRating, roundActions } from '@shared/replay'
 import type {
   CoachEventBody,
@@ -18,8 +20,6 @@ import type {
 import * as store from '../store'
 import { DEBRIEF_TOOL, QUIZ_TOOL, SYSTEM, UPDATE_TOOL } from './prompts'
 
-export const MODEL = 'claude-opus-5-5'
-const PRICE = { input: 4, output: 20 } // $ par million de tokens (Claude Opus 5.5)
 const FALLBACK_BETA = 'server-side-fallback-2026-07-01'
 
 type Emit = (e: CoachEventBody) => void
@@ -52,7 +52,8 @@ export async function validateKey(key: string): Promise<{ ok: boolean; message?:
 }
 
 /** Codes d'erreur traduits dans l'interface. */
-export function errorCode(e: unknown): { message: string; needKey?: boolean } {
+export function errorCode(e: unknown, signal?: AbortSignal): { message: string; needKey?: boolean } {
+  if (signal?.aborted || e instanceof Anthropic.APIUserAbortError) return { message: 'CANCELLED' }
   if (e instanceof CoachError) return { message: e.message, needKey: e.needKey }
   if (e instanceof Anthropic.AuthenticationError) return { message: 'INVALID_KEY', needKey: true }
   if (e instanceof Anthropic.PermissionDeniedError) return { message: 'PERMISSION' }
@@ -65,13 +66,6 @@ export function errorCode(e: unknown): { message: string; needKey?: boolean } {
   return { message: (e as Error)?.message ?? String(e) }
 }
 
-function costOf(usage: any): number {
-  if (!usage) return 0
-  const input =
-    (usage.input_tokens ?? 0) + (usage.cache_creation_input_tokens ?? 0) * 1.25 + (usage.cache_read_input_tokens ?? 0) * 0.1
-  return (input * PRICE.input + (usage.output_tokens ?? 0) * PRICE.output) / 1_000_000
-}
-
 interface RunResult {
   text: string
   toolInput: Record<string, unknown> | null
@@ -81,24 +75,32 @@ interface RunResult {
   cost: number
 }
 
+interface RunOpts {
+  task: TaskKind
+  system: string
+  messages: any[]
+  tools?: any[]
+  settings: Settings
+  cache?: boolean
+  signal?: AbortSignal
+}
+
 /** Un appel à Claude en streaming : relaie le texte à l'interface, renvoie texte + éventuel appel d'outil. */
-async function run(
-  emit: Emit,
-  opts: { system: string; messages: any[]; tools?: any[]; effort: Settings['effort']; cache?: boolean }
-): Promise<RunResult> {
+async function run(emit: Emit, opts: RunOpts): Promise<RunResult> {
+  const model: ModelId = modelFor(opts.settings.model, opts.task)
   const stream = (await client()).beta.messages.stream({
-    model: MODEL,
+    model,
     max_tokens: 64000,
     system: opts.system,
     messages: opts.messages,
     thinking: { type: 'adaptive' },
-    output_config: { effort: opts.effort },
+    output_config: { effort: opts.settings.effort },
     ...(opts.tools ? { tools: opts.tools } : {}),
     ...(opts.cache ? { cache_control: { type: 'ephemeral' } } : {}),
     // Si le modèle refuse pour une raison de sécurité, l'API relance sur un modèle de secours.
     betas: [FALLBACK_BETA],
     fallbacks: 'default'
-  } as any)
+  } as any, { signal: opts.signal })
 
   // Pendant l'écriture des notes du débrief, on suit le dernier round noté pour afficher la progression.
   let toolJson = ''
@@ -152,17 +154,14 @@ async function run(
     text += '\n\n*(…)*'
     toolInput = null // un appel d'outil coupé en route n'est pas fiable
   }
-  return { text, toolInput, toolUseId, stopReason: final.stop_reason ?? null, content: final.content ?? [], cost: costOf(final.usage) }
+  return { text, toolInput, toolUseId, stopReason: final.stop_reason ?? null, content: final.content ?? [], cost: costOf(model, final.usage) }
 }
 
 /**
  * Appel avec un outil de sauvegarde (dossier élève, quiz). Si le modèle appelle l'outil avant d'avoir
  * écrit sa réponse, on lui confirme la sauvegarde et il termine son texte.
  */
-async function runWithTool(
-  emit: Emit,
-  opts: { system: string; messages: any[]; tools: any[]; effort: Settings['effort'] }
-): Promise<RunResult> {
+async function runWithTool(emit: Emit, opts: RunOpts & { tools: any[] }): Promise<RunResult> {
   const first = await run(emit, opts)
   if (first.stopReason !== 'tool_use' || !first.toolUseId || first.text.trim().length >= 200) return first
   const second = await run(emit, {
@@ -191,20 +190,8 @@ const LANG_LINE: Record<Lang, string> = {
   en: 'LANGUAGE: write everything (including tool fields) in English.'
 }
 
-function metricCtx(g: GameRecord): MetricContext {
-  const rollsByRound: Record<string, number> = {}
-  for (const r of g.rounds) rollsByRound[r.stage] = (rollsByRound[r.stage] ?? 0) + (r.rolls ?? 0)
-  return { metrics: g.metrics, placement: g.placement, goldLeft: g.goldLeft, rollsByRound }
-}
-
 export function focusResultsFor(g: GameRecord, coach: CoachFile, lang: Lang): FocusResult[] {
-  return coach.focus
-    .filter((f) => f.status === 'active')
-    .map((f) => {
-      if (!f.check) return { focusId: f.id, title: f.title, pass: null, value: null, target: lang === 'fr' ? 'jugé par le coach' : 'coach judgement' }
-      const { pass, value } = evaluateCheck(metricCtx(g), f.check)
-      return { focusId: f.id, title: f.title, pass, value: formatMetricValue(f.check, value, lang), target: formatTarget(f.check, lang) }
-    })
+  return measureFocus(g, coach.focus.filter((f) => f.status === 'active'), lang)
 }
 
 function studentFile(coach: CoachFile, settings: Settings): string {
@@ -251,33 +238,52 @@ function recentGames(excludeId?: string, limit = 12): string {
 const str = (v: unknown, max = 600) => (typeof v === 'string' ? v.slice(0, max) : '')
 const strList = (v: unknown, n = 5) => (Array.isArray(v) ? v.filter((x) => typeof x === 'string').slice(0, n).map((x) => x.slice(0, 200)) : [])
 
-function applyUpdate(input: Record<string, unknown> | null, game: GameRecord | null, results: FocusResult[]): CoachFile {
+/**
+ * Applique la réponse du coach au dossier élève.
+ * Les résultats des axes mesurables sont enregistrés par l'app, que le coach les reprenne ou non
+ * (et même si sa réponse est illisible) ; le coach ne fournit que les notes, le verdict des axes
+ * jugés par lui, et ses décisions. Renvoie les résultats de la partie (axes jugés compris).
+ */
+function applyUpdate(input: Record<string, unknown> | null, game: GameRecord | null, results: FocusResult[]): FocusResult[] {
   const coach = store.getCoach()
-  if (!input) return coach // mise à jour absente ou illisible : on garde le dossier tel quel
-  if (str(input.profile_summary)) coach.summary = str(input.profile_summary, 1200)
-  if (str(input.playstyle)) coach.playstyle = str(input.playstyle, 200)
-  if (Array.isArray(input.strengths)) coach.strengths = strList(input.strengths)
-  if (Array.isArray(input.weaknesses)) coach.weaknesses = strList(input.weaknesses)
-  if (lessonById(str(input.next_lesson))) coach.nextLesson = str(input.next_lesson)
+  const reviews = new Map<string, any>()
+  for (const r of Array.isArray(input?.focus_review) ? (input!.focus_review as any[]) : []) if (typeof r?.focus_id === 'string') reviews.set(r.focus_id, r)
 
-  for (const r of Array.isArray(input.focus_review) ? (input.focus_review as any[]) : []) {
-    const f = coach.focus.find((x) => x.id === r?.focus_id && x.status === 'active')
-    if (!f) continue
-    if (game) {
-      const measured = results.find((x) => x.focusId === f.id)
-      const pass = f.check ? measured?.pass ?? null : r.this_game === 'pass' ? true : r.this_game === 'fail' ? false : null
-      if (!f.history.some((h) => h.matchId === game.matchId)) {
-        f.history.push({ matchId: game.matchId, pass, value: measured?.value ?? null, note: str(r.note, 300) })
+  const out = results.map((x) => ({ ...x }))
+  if (game) {
+    for (const f of coach.focus.filter((x) => x.status === 'active')) {
+      const r = reviews.get(f.id)
+      const res = out.find((x) => x.focusId === f.id)
+      const note = str(r?.note, 300)
+      // axe jugé par le coach : son verdict ; axe mesurable : le chiffre de l'app
+      const pass = f.check ? res?.pass ?? null : r?.this_game === 'pass' ? true : r?.this_game === 'fail' ? false : null
+      if (res) {
+        res.pass = pass
+        if (note) res.note = note
+      }
+      if (countsFor(f, game.date) && (f.check || r)) {
+        recordResult(f, { matchId: game.matchId, at: game.date, pass, value: res?.value ?? null, ...(note ? { note } : {}) })
       }
     }
-    if (r.decision === 'validate' || r.decision === 'drop') {
-      f.status = r.decision === 'validate' ? 'validated' : 'dropped'
-      f.closedAt = Date.now()
+  }
+  if (input) {
+    if (str(input.profile_summary)) coach.summary = str(input.profile_summary, 1200)
+    if (str(input.playstyle)) coach.playstyle = str(input.playstyle, 200)
+    if (Array.isArray(input.strengths)) coach.strengths = strList(input.strengths)
+    if (Array.isArray(input.weaknesses)) coach.weaknesses = strList(input.weaknesses)
+    if (lessonById(str(input.next_lesson))) coach.nextLesson = str(input.next_lesson)
+    for (const [id, r] of reviews) {
+      const f = coach.focus.find((x) => x.id === id && x.status === 'active')
+      if (f && (r.decision === 'validate' || r.decision === 'drop')) {
+        f.status = r.decision === 'validate' ? 'validated' : 'dropped'
+        f.closedAt = Date.now()
+      }
     }
   }
+  autoValidate(coach)
 
   let active = coach.focus.filter((f) => f.status === 'active').length
-  const news = Array.isArray(input.new_focus) ? (input.new_focus as any[]) : []
+  const news = Array.isArray(input?.new_focus) ? (input!.new_focus as any[]) : []
   news.forEach((nf, i) => {
     if (active >= 3 || !str(nf?.title)) return
     const metric = nf.metric as string
@@ -300,7 +306,7 @@ function applyUpdate(input: Record<string, unknown> | null, game: GameRecord | n
     active++
   })
   store.saveCoach(coach)
-  return store.getCoach()
+  return out
 }
 
 // ----------------------------------------------------------------------------- modes
@@ -340,7 +346,7 @@ function parseMoves(input: Record<string, unknown> | null, game: GameRecord, coa
   return out.sort((a, b) => order.get(a.stage)! - order.get(b.stage)!)
 }
 
-export async function debrief(matchId: string, emit: Emit): Promise<number> {
+export async function debrief(matchId: string, emit: Emit, signal?: AbortSignal): Promise<number> {
   const settings = store.getSettings()
   const game = store.getGame(matchId)
   if (!game) throw new CoachError('GAME_NOT_FOUND')
@@ -352,8 +358,10 @@ export async function debrief(matchId: string, emit: Emit): Promise<number> {
 
   emit({ type: 'status', message: 'READING' })
   const res = await runWithTool(emit, {
+    task: 'debrief',
     system: SYSTEM.debrief,
-    effort: settings.effort,
+    settings,
+    signal,
     tools: [DEBRIEF_TOOL],
     messages: [
       {
@@ -369,20 +377,20 @@ export async function debrief(matchId: string, emit: Emit): Promise<number> {
     ]
   })
   const moves = parseMoves(res.toolInput, game, coach)
-  applyUpdate(res.toolInput, game, results)
+  const final = applyUpdate(res.toolInput, game, results)
   store.saveGame({
     ...game,
     debrief: res.text,
     debriefAt: Date.now(),
     debriefed: true,
-    focusResults: results,
+    focusResults: final,
     moves: moves.length ? moves : undefined,
     cost: res.cost
   })
   return res.cost
 }
 
-export async function assessment(emit: Emit): Promise<number> {
+export async function assessment(emit: Emit, signal?: AbortSignal): Promise<number> {
   const settings = store.getSettings()
   const games = store.listGames()
   if (!games.length) throw new CoachError('NO_GAMES')
@@ -390,8 +398,10 @@ export async function assessment(emit: Emit): Promise<number> {
   const coach = store.getCoach()
   emit({ type: 'status', message: 'READING' })
   const res = await runWithTool(emit, {
+    task: 'assessment',
     system: SYSTEM.assessment,
-    effort: settings.effort,
+    settings,
+    signal,
     tools: [UPDATE_TOOL],
     messages: [
       {
@@ -406,22 +416,25 @@ export async function assessment(emit: Emit): Promise<number> {
       }
     ]
   })
-  const updated = applyUpdate(res.toolInput, null, [])
+  applyUpdate(res.toolInput, null, [])
+  const updated = store.getCoach()
   updated.assessmentDone = true
   updated.bilans.push({ at: Date.now(), games: games.length, text: res.text })
   store.saveCoach(updated)
   return res.cost
 }
 
-export async function bilan(emit: Emit): Promise<number> {
+export async function bilan(emit: Emit, signal?: AbortSignal): Promise<number> {
   const settings = store.getSettings()
   const games = store.listGames()
   if (!games.length) throw new CoachError('NO_GAMES')
   const coach = store.getCoach()
   emit({ type: 'status', message: 'READING' })
   const res = await runWithTool(emit, {
+    task: 'bilan',
     system: SYSTEM.bilan,
-    effort: settings.effort,
+    settings,
+    signal,
     tools: [UPDATE_TOOL],
     messages: [
       {
@@ -430,7 +443,8 @@ export async function bilan(emit: Emit): Promise<number> {
       }
     ]
   })
-  const updated = applyUpdate(res.toolInput, null, [])
+  applyUpdate(res.toolInput, null, [])
+  const updated = store.getCoach()
   updated.assessmentDone = true
   updated.bilans.push({ at: Date.now(), games: games.length, text: res.text })
   store.saveCoach(updated)
@@ -450,15 +464,17 @@ function parseQuiz(input: Record<string, unknown> | null): QuizQuestion[] {
     .slice(0, 8)
 }
 
-export async function lesson(id: string, emit: Emit): Promise<number> {
+export async function lesson(id: string, emit: Emit, signal?: AbortSignal): Promise<number> {
   const mod = lessonById(id)
   if (!mod) throw new CoachError('LESSON_NOT_FOUND')
   const settings = store.getSettings()
   const coach = store.getCoach()
   emit({ type: 'status', message: 'READING' })
   const res = await runWithTool(emit, {
+    task: 'lesson',
     system: SYSTEM.lesson,
-    effort: settings.effort,
+    settings,
+    signal,
     tools: [QUIZ_TOOL],
     messages: [
       {
@@ -479,7 +495,7 @@ export async function lesson(id: string, emit: Emit): Promise<number> {
 }
 
 /** Session de review : `text` null = démarrer la session. */
-export async function review(matchId: string, text: string | null, emit: Emit): Promise<number> {
+export async function review(matchId: string, text: string | null, emit: Emit, signal?: AbortSignal): Promise<number> {
   const settings = store.getSettings()
   const game = store.getGame(matchId)
   if (!game) throw new CoachError('GAME_NOT_FOUND')
@@ -514,7 +530,7 @@ export async function review(matchId: string, text: string | null, emit: Emit): 
     session.display.push({ role: 'me', text, at: Date.now() })
   }
   emit({ type: 'status', message: 'READING' })
-  const res = await run(emit, { system: SYSTEM.review, effort: settings.effort, messages: session.messages, cache: true })
+  const res = await run(emit, { task: 'review', system: SYSTEM.review, settings, messages: session.messages, cache: true, signal })
   session.messages.push({ role: 'assistant', content: res.content })
   session.display.push({ role: 'coach', text: res.text, at: Date.now() })
   session.cost += res.cost

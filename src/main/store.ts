@@ -44,7 +44,13 @@ const DEFAULT_SETTINGS: StoredSettings = {
   account: null,
   goal: 'MASTER',
   effort: 'high',
-  onboarded: false
+  model: 'opus',
+  onboarded: false,
+  autoImport: true,
+  miniCoach: true,
+  background: true,
+  openAtLogin: false,
+  beta: false
 }
 
 export function getSettings(): Settings {
@@ -90,20 +96,54 @@ export async function setApiKey(key: string | null): Promise<void> {
 
 // ----------------------------------------------------------------------------- parties
 
-export function listGames(): GameSummary[] {
-  const d = dir('games')
-  return readdirSync(d)
-    .filter((f) => f.endsWith('.json'))
-    .map((f) => readJson<GameRecord | null>(join(d, f), null))
-    .filter((g): g is GameRecord => !!g)
-    .map(({ report, compactSummary, rounds, finalBoard, lobby, metrics, debrief, moves, ...summary }) => summary)
-    .sort((a, b) => b.date - a.date)
+/**
+ * Chaque partie est un fichier (~150 Ko avec le round par round). La liste passe par un index
+ * (games-index.json) qui ne garde que le résumé : on ne relit pas toutes les parties à chaque écran.
+ * L'index est indexé par nom de fichier et recalé sur le contenu du dossier à chaque lecture.
+ */
+const indexFile = () => join(dir(), 'games-index.json')
+const gameFile = (id: string) => `${safeName(id)}.json`
+
+export function toSummary(g: GameRecord): GameSummary {
+  const { report, compactSummary, rounds, finalBoard, lobby, metrics, debrief, moves, ...summary } = g
+  return summary
 }
 
-export const getGame = (id: string): GameRecord | null => readJson(join(dir('games'), `${safeName(id)}.json`), null)
-export const saveGame = (g: GameRecord): void => writeJson(join(dir('games'), `${safeName(g.matchId)}.json`), g)
-export const hasGame = (id: string): boolean => existsSync(join(dir('games'), `${safeName(id)}.json`))
-export const deleteGame = (id: string): void => rmSync(join(dir('games'), `${safeName(id)}.json`), { force: true })
+export function listGames(): GameSummary[] {
+  const d = dir('games')
+  const files = readdirSync(d).filter((f) => f.endsWith('.json'))
+  const index = readJson<Record<string, GameSummary>>(indexFile(), {})
+  const out: Record<string, GameSummary> = {}
+  let changed = false
+  for (const f of files) {
+    if (index[f]) out[f] = index[f]
+    else {
+      const g = readJson<GameRecord | null>(join(d, f), null)
+      if (g) out[f] = toSummary(g)
+      changed = true
+    }
+  }
+  if (changed || Object.keys(index).length !== Object.keys(out).length) writeJson(indexFile(), out)
+  return Object.values(out).sort((a, b) => b.date - a.date)
+}
+
+function updateIndex(file: string, summary: GameSummary | null): void {
+  const index = readJson<Record<string, GameSummary>>(indexFile(), {})
+  if (summary) index[file] = summary
+  else delete index[file]
+  writeJson(indexFile(), index)
+}
+
+export const getGame = (id: string): GameRecord | null => readJson(join(dir('games'), gameFile(id)), null)
+export function saveGame(g: GameRecord): void {
+  writeJson(join(dir('games'), gameFile(g.matchId)), g)
+  updateIndex(gameFile(g.matchId), toSummary(g))
+}
+export const hasGame = (id: string): boolean => existsSync(join(dir('games'), gameFile(id)))
+export function deleteGame(id: string): void {
+  rmSync(join(dir('games'), gameFile(id)), { force: true })
+  updateIndex(gameFile(id), null)
+}
 
 // ----------------------------------------------------------------------------- dossier du coach
 

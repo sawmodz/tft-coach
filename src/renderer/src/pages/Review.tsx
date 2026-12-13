@@ -1,14 +1,15 @@
 import { ArrowLeft, Check, Coins, Heart, MessagesSquare, RefreshCw, RotateCcw, Send, TrendingUp, Trophy } from 'lucide-react'
 import { useEffect, useMemo, useRef, useState } from 'react'
+import { estimateCost } from '@shared/models'
 import type { RoundSnap } from '@shared/types'
 import { HexBoard } from '../components/Board'
 import { extractRounds, Markdown } from '../components/Markdown'
 import { Shell } from '../components/Shell'
-import { Button, cx, ItemIcon, JobError, JobStatus, Placement, UnitIcon } from '../components/ui'
+import { Button, CancelJob, cx, ItemIcon, JobError, JobStatus, Placement, UnitIcon } from '../components/ui'
 import { useI18n } from '../i18n'
 import { moneyFor } from '../lib/format'
 import { clearJob, isRunning, runJob } from '../lib/jobs'
-import { ui } from '../lib/store'
+import { ui, useUi } from '../lib/store'
 import { useData } from '../lib/useData'
 import { useJobDone } from '../lib/useJobDone'
 
@@ -200,6 +201,7 @@ function Scrubber({ rounds, selected, onSelect }: { rounds: RoundSnap[]; selecte
 export function Review({ id }: { id: string }) {
   const { t, lang } = useI18n()
   const money = moneyFor(lang)
+  const plan = useUi((s) => s.settings?.model)
   const { data: g } = useData(() => window.api.games.get(id), [id])
   const { data: session } = useData(() => window.api.review.get(id), [id])
   const key = `review:${id}`
@@ -291,7 +293,7 @@ export function Review({ id }: { id: string }) {
                 <Button variant="primary" size="lg" onClick={() => send(null)}>
                   {t('review.start')}
                 </Button>
-                <span className="text-xs text-ink-3">{t('common.cost', { cost: money(1) })}</span>
+                <span className="text-xs text-ink-3">{t('common.cost', { cost: money(estimateCost(plan, 'review')) })}</span>
               </div>
             )}
             {messages.map((m, i) =>
@@ -307,7 +309,16 @@ export function Review({ id }: { id: string }) {
             )}
             {running && job && (
               <CoachBubble>
-                {job.text ? <Markdown text={job.text} streaming onRound={selectStage} /> : <JobStatus job={job} />}
+                {job.text ? (
+                  <>
+                    <Markdown text={job.text} streaming onRound={selectStage} />
+                    <div className="mt-2">
+                      <CancelJob job={job} />
+                    </div>
+                  </>
+                ) : (
+                  <JobStatus job={job} />
+                )}
               </CoachBubble>
             )}
             {job?.error && <JobError job={job} />}

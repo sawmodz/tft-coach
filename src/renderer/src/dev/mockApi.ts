@@ -173,14 +173,12 @@ export async function installMockApi() {
       debriefed: i > 2,
       debrief: i > 2 ? DEBRIEF : undefined,
       moves: i > 2 ? mockMoves(src) : undefined,
-      focusResults:
-        i > 2
-          ? [
-              { focusId: 'f1', title: 'Niveau 6 au 3-2', pass: i % 3 !== 0, value: '6', target: 'Niveau au 3-2 ≥ 6' },
-              { focusId: 'f2', title: 'Pas plus de 5 rolls avant le 4-1', pass: i % 2 === 0, value: '9', target: 'Rolls avant le 4-1 ≤ 5' },
-              { focusId: 'f3', title: '0 or à l’élimination', pass: null, value: null, target: 'Or restant ≤ 5' }
-            ]
-          : undefined
+      // mesurés à l'import, débriefés ou non
+      focusResults: [
+        { focusId: 'f1', title: 'Niveau 6 au 3-2', pass: i % 3 !== 0, value: '6', target: 'Niveau au 3-2 ≥ 6' },
+        { focusId: 'f2', title: 'Pas plus de 5 rolls avant le 4-1', pass: i % 2 === 0, value: '9', target: 'Rolls avant le 4-1 ≤ 5' },
+        { focusId: 'f3', title: '0 or à l’élimination', pass: null, value: null, target: 'Or restant ≤ 5' }
+      ]
     }
   })
 
@@ -189,10 +187,17 @@ export async function installMockApi() {
     account: { name: 'Petit Pingu', tag: 'EUW', region: 'euw1' },
     goal: 'MASTER',
     effort: 'high',
+    model: 'opus',
     onboarded: !location.hash.includes('onboarding'),
+    autoImport: true,
+    miniCoach: true,
+    background: true,
+    openAtLogin: false,
+    beta: false,
     hasApiKey: true
   }
-  const history = (seq: (boolean | null)[]) => seq.map((pass, i) => ({ matchId: games[i]?.matchId ?? '', pass, value: null }))
+  const history = (seq: (boolean | null)[]) =>
+    seq.map((pass, i) => ({ matchId: games[seq.length - 1 - i]?.matchId ?? '', at: games[seq.length - 1 - i]?.date, pass, value: null }))
   let coach: CoachFile = {
     summary:
       'Joueur Or solide en early, à l’aise avec les compos reroll. Perd des LP au stage 4 par manque d’économie et des niveaux en retard.',
@@ -231,11 +236,17 @@ export async function installMockApi() {
   const listeners = new Set<(e: CoachEvent) => void>()
   const updListeners = new Set<(s: UpdateState) => void>()
   let seq = 0
+  const cancelled = new Set<string>()
 
   const job = (run: (emit: (e: CoachEventBody) => void) => Promise<void>) => {
     const jobId = `mock${++seq}`
-    const emit = (e: CoachEventBody) => listeners.forEach((l) => l({ ...e, jobId } as CoachEvent))
-    setTimeout(() => run(emit).catch((err) => emit({ type: 'error', message: String(err.message ?? err) })), 50)
+    const send = (e: CoachEventBody) => listeners.forEach((l) => l({ ...e, jobId } as CoachEvent))
+    // une tâche annulée s'arrête au prochain événement, comme le vrai stream
+    const emit = (e: CoachEventBody) => {
+      if (cancelled.has(jobId)) throw new Error('CANCELLED')
+      send(e)
+    }
+    setTimeout(() => run(emit).catch((err) => send({ type: 'error', message: String(err.message ?? err) })), 50)
     return Promise.resolve(jobId)
   }
   const stream = async (emit: (e: CoachEventBody) => void, text: string) => {
@@ -285,7 +296,7 @@ export async function installMockApi() {
             emit({ type: 'status', message: `IMPORT_GAME:${i}/2` })
             await wait(500)
           }
-          emit({ type: 'done', cost: null, result: { added: [], skipped: 6, rank: null, errors: [] } })
+          emit({ type: 'done', cost: null, result: { added: [], skipped: 6, rank: null, errors: [], validated: [] } })
         }),
       addByLink: () => job(async (emit) => emit({ type: 'error', message: 'BAD_LINK' }))
     },
@@ -353,8 +364,19 @@ export async function installMockApi() {
       }
     },
     rank: { history: async () => ranks },
+    jobs: {
+      cancel: async (id) => {
+        cancelled.add(id)
+      }
+    },
+    mini: {
+      // dans le navigateur : le mini coach s'ouvre dans une petite fenêtre (#mini)
+      open: async () => void window.open(`${location.pathname}#mini`, 'mini', 'width=340,height=520'),
+      close: async () => window.close(),
+      openMain: async () => undefined
+    },
     app: {
-      info: async () => ({ version: '0.1.0-dev', dataDir: '(aperçu)', model: 'claude-opus-5-5' }),
+      info: async () => ({ version: '0.1.0-dev', dataDir: '(aperçu)' }),
       openExternal: async (url) => void window.open(url, '_blank'),
       openDataDir: async () => undefined,
       wipe: async () => settings
@@ -374,7 +396,11 @@ export async function installMockApi() {
       return () => {
         updListeners.delete(cb)
       }
-    }
+    },
+    onGamesChanged: () => () => undefined,
+    onDataChanged: () => () => undefined,
+    onSettingsChanged: () => () => undefined,
+    onNavigate: () => () => undefined
   }
   ;(window as unknown as { api: Api }).api = api
 }

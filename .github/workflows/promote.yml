@@ -1,0 +1,43 @@
+# Passe une bêta en version stable : elle devient la « latest » de GitHub,
+# et toutes les apps installées se mettent à jour vers elle.
+# Actions → Promote → Run workflow (laisser la version vide = la bêta la plus récente).
+name: Promote
+
+on:
+  workflow_dispatch:
+    inputs:
+      version:
+        description: 'Version à promouvoir, par ex. 0.1.42 (vide = la bêta la plus récente)'
+        required: false
+        default: ''
+
+concurrency:
+  group: release
+  cancel-in-progress: false
+
+permissions:
+  contents: write
+
+jobs:
+  promote:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Promote
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          GH_REPO: ${{ github.repository }}
+          VERSION: ${{ inputs.version }}
+        run: |
+          if [ -n "$VERSION" ]; then
+            tag="v${VERSION#v}"
+          else
+            tag=$(gh release list --exclude-drafts --limit 50 --json tagName,isPrerelease \
+              --jq '[.[] | select(.isPrerelease)][0].tagName // empty')
+          fi
+          if [ -z "$tag" ]; then
+            echo "Aucune bêta à promouvoir."
+            exit 1
+          fi
+          gh release view "$tag" > /dev/null
+          gh release edit "$tag" --prerelease=false --latest --title "TFT Coach ${tag#v}"
+          echo "$tag est maintenant la version stable." >> "$GITHUB_STEP_SUMMARY"
